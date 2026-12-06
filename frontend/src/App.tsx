@@ -7,8 +7,11 @@ import { AuditLogs } from './pages/AuditLogs'
 import { Overview } from './pages/Overview'
 import { Placeholder } from './pages/Placeholder'
 import { Users } from './pages/Users'
+import { Incidents } from './pages/Incidents'
+import { IncidentDetail } from './pages/IncidentDetail'
+import { LiveMonitoring } from './pages/LiveMonitoring'
 
-const BUILT = ['/', '/audit', '/users']
+const BUILT = ['/', '/audit', '/users', '/incidents', '/live']
 
 function Protected() {
   const { user, loading } = useAuth()
@@ -26,6 +29,9 @@ export function App() {
             <Route path="/" element={<Overview />} />
             <Route path="/audit" element={<AuditLogs />} />
             <Route path="/users" element={<Users />} />
+            <Route path="/incidents" element={<Incidents />} />
+            <Route path="/incidents/:id" element={<IncidentDetail />} />
+            <Route path="/live" element={<LiveMonitoring />} />
             {ALL_ITEMS
               .filter((i) => !BUILT.includes(i.path))
               .map((i) => (

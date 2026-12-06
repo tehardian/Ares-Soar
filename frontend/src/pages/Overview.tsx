@@ -3,6 +3,8 @@ import { Gauge, HeartPulse, LayoutDashboard, Plug, Siren, Timer, type LucideIcon
 import { api } from '../api'
 import { useReady } from '../Layout'
 import { Badge, Card, EmptyState, PageHeader, StatusDot } from '../ui'
+import { Link } from 'react-router-dom'
+import { SEVERITIES, SEV_TONE, type Severity } from '../soc'
 
 type Integration = { name: string; status: 'configured' | 'not_configured' }
 
@@ -10,7 +12,6 @@ const LABEL: Record<string, string> = { wazuh: 'Wazuh', shuffle: 'Shuffle', theh
 
 // No fabricated numbers: each tile says when its data arrives.
 const PLANNED: { title: string; phase: number; icon: LucideIcon }[] = [
-  { title: 'Open incidents', phase: 2, icon: Siren },
   { title: 'Alerts ingested (24h)', phase: 3, icon: Gauge },
   { title: 'MTTD / MTTR', phase: 7, icon: Timer },
 ]
@@ -20,9 +21,15 @@ export function Overview() {
   const [integrations, setIntegrations] = useState<Integration[] | null>(null)
   const [error, setError] = useState('')
 
+  const [open, setOpen] = useState<Record<Severity, number> | null>(null)
+
   useEffect(() => {
     api<Integration[]>('/api/integrations').then(setIntegrations).catch((e) => setError(e.message))
+    api<{ open_by_severity: Record<Severity, number> }>('/api/incidents/stats')
+      .then((s) => setOpen(s.open_by_severity))
+      .catch(() => setOpen(null))
   }, [])
+  const openTotal = open && SEVERITIES.reduce((n, s) => n + open[s], 0)
 
   return (
     <div className="space-y-6">
@@ -33,6 +40,14 @@ export function Overview() {
             <StatusDot ok={ready.ok} />
             <span className="font-medium">{ready.detail}</span>
           </div>
+        </Card>
+        <Card title="Open incidents" icon={Siren} action={<Link to="/incidents" className="text-xs text-accent hover:underline">View</Link>}>
+          <p className="text-2xl font-semibold tabular-nums">{openTotal ?? '—'}</p>
+          {open && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {SEVERITIES.map((s) => <Badge key={s} tone={SEV_TONE[s]}>{open[s]} {s}</Badge>)}
+            </div>
+          )}
         </Card>
         {PLANNED.map((p) => (
           <Card key={p.title} title={p.title} icon={p.icon}>

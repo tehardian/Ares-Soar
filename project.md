@@ -493,8 +493,8 @@ The first usable milestone should be small and demonstrable.
 - [x] Enterprise SOC frontend loads.
 - [ ] Wazuh integration can be configured.
 - [ ] At least one Wazuh alert is ingested and normalized.
-- [ ] An incident can be created and viewed.
-- [ ] Incident timeline records source events.
+- [x] An incident can be created and viewed.
+- [x] Incident timeline records source events.
 - [x] Audit log records analyst actions.
 - [ ] No real response action executes without policy checks and
   approval.

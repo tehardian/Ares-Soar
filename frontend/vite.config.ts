@@ -10,6 +10,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Files on /mnt/d (WSL drvfs) send no inotify events for edits made in Windows.
+    watch: { usePolling: true, interval: 300 },
     proxy: { '/api': backend, '/health': backend, '/ready': backend },
   },
 })

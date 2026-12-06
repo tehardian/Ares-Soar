@@ -74,3 +74,6 @@ export const NAV: NavGroup[] = [
 ]
 
 export const ALL_ITEMS = NAV.flatMap((g) => g.items)
+
+/** Pages up to this phase are built; later ones show a phase tag. */
+export const CURRENT_PHASE = 2

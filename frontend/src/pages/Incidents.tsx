@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronDown, Plus, Siren } from 'lucide-react'
+import { api } from '../api'
+import { useAuth } from '../auth'
+import { Badge, Button, Card, EmptyState, PageHeader, field, table } from '../ui'
+import { SEVERITIES, SEV_TONE, STATUSES, STATUS_TONE, incNo, qs, when, type Incident, type Page, type Severity } from '../soc'
+
+export function Incidents() {
+  const { user } = useAuth()
+  const canWrite = user?.role !== 'read_only'
+  const [filters, setFilters] = useState({ status: '', severity: '', assignee: '', q: '' })
+  const [rows, setRows] = useState<Incident[]>([])
+  const [next, setNext] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [error, setError] = useState('')
+  const [creating, setCreating] = useState(false)
+
+  const load = useCallback(
+    async (before: string | null) => {
+      try {
+        const p = await api<Page<Incident>>(`/api/incidents${qs({ ...filters, before })}`)
+        setRows((r) => (before ? [...r, ...p.items] : p.items))
+        setNext(p.next_before)
+        setError('')
+      } catch (e) {
+        setError((e as Error).message)
+      } finally {
+        setLoaded(true)
+      }
+    },
+    [filters],
+  )
+
+  useEffect(() => {
+    const t = setTimeout(() => load(null), 250) // debounce typing in the search box
+    return () => clearTimeout(t)
+  }, [load])
+
+  const set = (k: keyof typeof filters) => (e: { target: { value: string } }) => setFilters((f) => ({ ...f, [k]: e.target.value }))
+
+  return (
+    <div>
+      <PageHeader title="Incidents" subtitle="Track, triage and resolve security incidents" icon={Siren} />
+      {creating && <CreateIncident onDone={() => { setCreating(false); load(null) }} />}
+      <Card
+        action={canWrite && !creating && (
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4" aria-hidden /> New incident
+          </Button>
+        )}
+      >
+        <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <input className={field} placeholder="Search title…" value={filters.q} onChange={set('q')} aria-label="Search" />
+          <select className={field} value={filters.status} onChange={set('status')} aria-label="Status">
+            <option value="">All statuses</option>
+            {STATUSES.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <select className={field} value={filters.severity} onChange={set('severity')} aria-label="Severity">
+            <option value="">All severities</option>
+            {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
+          </select>
+          <select className={field} value={filters.assignee} onChange={set('assignee')} aria-label="Assignee">
+            <option value="">Anyone</option>
+            <option value="me">Assigned to me</option>
+            <option value="none">Unassigned</option>
+          </select>
+        </div>
+        {error && <p role="alert" className="text-danger">{error}</p>}
+        {loaded && !error && rows.length === 0 && (
+          <EmptyState icon={Siren} title="No incidents" hint={canWrite ? 'Create one, or raise one from Live Monitoring.' : undefined} />
+        )}
+        {rows.length > 0 && (
+          <div className={table.wrap}>
+            <table className={table.table}>
+              <thead>
+                <tr>
+                  {['ID', 'Title', 'Severity', 'Status', 'Assignee', 'Created'].map((h) => <th key={h} className={table.th}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((i) => (
+                  <tr key={i.id} className={table.tr}>
+                    <td className={`${table.td} font-mono text-xs text-muted`}>{incNo(i.number)}</td>
+                    <td className={table.td}>
+                      <Link to={`/incidents/${i.id}`} className="font-medium text-fg hover:text-accent">{i.title}</Link>
+                    </td>
+                    <td className={table.td}><Badge tone={SEV_TONE[i.severity]}>{i.severity}</Badge></td>
+                    <td className={table.td}><Badge tone={STATUS_TONE[i.status]}>{i.status}</Badge></td>
+                    <td className={`${table.td} text-muted`}>{i.assignee_username ?? '—'}</td>
+                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(i.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {next && (
+          <div className="mt-4 flex justify-center">
+            <Button onClick={() => load(next)}><ChevronDown className="size-4" aria-hidden /> Load older</Button>
+          </div>
+        )}
+      </Card>
+    </div>
+  )
+}
+
+/** Inline create form; also used by Live Monitoring with pre-selected events. */
+export function CreateIncident({ onDone, eventIds = [] }: { onDone: (id?: string) => void; eventIds?: string[] }) {
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [severity, setSeverity] = useState<Severity>('medium')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      const inc = await api<Incident>('/api/incidents', {
+        method: 'POST',
+        body: JSON.stringify({ title, description, severity, event_ids: eventIds }),
+      })
+      onDone(inc.id)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card title={eventIds.length ? `New incident from ${eventIds.length} event(s)` : 'New incident'} icon={Plus} className="mb-4">
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+        <input className={field} placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} aria-label="Title" />
+        <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value as Severity)} aria-label="Severity">
+          {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
+        </select>
+        <textarea className={`${field} sm:col-span-2`} rows={3} placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Description" />
+        {error && <p role="alert" className="text-danger sm:col-span-2">{error}</p>}
+        <div className="flex gap-2 sm:col-span-2">
+          <Button variant="primary" type="submit" disabled={busy}>Create</Button>
+          <Button type="button" variant="ghost" onClick={() => onDone()}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
+  )
+}

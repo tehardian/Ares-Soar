@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut, Shield } from 'lucide-react'
 import { useAuth } from './auth'
-import { ALL_ITEMS, NAV } from './nav'
+import { ALL_ITEMS, CURRENT_PHASE, NAV } from './nav'
 import { Badge, Button, StatusDot } from './ui'
 
 type Ready = { ok: boolean | null; detail: string }
@@ -29,7 +29,7 @@ export function Layout() {
   const ready = useReady()
   const { pathname } = useLocation()
   if (!user) return null
-  const current = ALL_ITEMS.find((i) => i.path === pathname)
+  const current = ALL_ITEMS.find((i) => i.path === pathname || (i.path !== '/' && pathname.startsWith(`${i.path}/`)))
 
   return (
     <div className="grid min-h-screen grid-cols-[248px_1fr] grid-rows-[56px_1fr]">
@@ -50,7 +50,7 @@ export function Layout() {
                   <NavLink
                     key={i.path}
                     to={i.path}
-                    end
+                    end={i.path === '/'}
                     className={({ isActive }) =>
                       `group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors ${
                         isActive ? 'bg-brand/15 text-fg ring-1 ring-inset ring-brand/30' : 'text-muted hover:bg-panel-2 hover:text-fg'
@@ -59,7 +59,7 @@ export function Layout() {
                   >
                     <i.icon className="size-4 shrink-0" aria-hidden />
                     <span className="flex-1 truncate">{i.label}</span>
-                    {i.phase > 1 && <span className="text-[10px] text-muted/60">P{i.phase}</span>}
+                    {i.phase > CURRENT_PHASE && <span className="text-[10px] text-muted/60">P{i.phase}</span>}
                   </NavLink>
                 ))}
               </div>
