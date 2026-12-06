@@ -3,7 +3,12 @@ import { AuthProvider, useAuth } from './auth'
 import { Layout } from './Layout'
 import { NAV } from './nav'
 import { Login } from './pages/Login'
+import { AuditLogs } from './pages/AuditLogs'
+import { Overview } from './pages/Overview'
 import { Placeholder } from './pages/Placeholder'
+import { Users } from './pages/Users'
+
+const BUILT = ['/', '/audit', '/users']
 
 function Protected() {
   const { user, loading } = useAuth()
@@ -18,9 +23,14 @@ export function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route element={<Protected />}>
-            {NAV.flatMap((g) => g.items).map((i) => (
-              <Route key={i.path} path={i.path} element={<Placeholder title={i.label} phase={i.phase} />} />
-            ))}
+            <Route path="/" element={<Overview />} />
+            <Route path="/audit" element={<AuditLogs />} />
+            <Route path="/users" element={<Users />} />
+            {NAV.flatMap((g) => g.items)
+              .filter((i) => !BUILT.includes(i.path))
+              .map((i) => (
+                <Route key={i.path} path={i.path} element={<Placeholder title={i.label} phase={i.phase} />} />
+              ))}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
