@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ChevronDown, ScrollText } from 'lucide-react'
 import { api } from '../api'
+import { Badge, Button, Card, EmptyState, PageHeader, table } from '../ui'
 
 type Row = {
   id: number
@@ -40,43 +42,51 @@ export function AuditLogs() {
 
   return (
     <div>
-      <h1>Audit Logs</h1>
-      <div className="panel">
-        {error && <div className="error" role="alert">{error}</div>}
-        {loaded && !error && rows.length === 0 && <div className="empty">No audit events yet.</div>}
+      <PageHeader title="Audit Logs" subtitle="Append-only record of every security-relevant action" icon={ScrollText} />
+      <Card>
+        {error && <p role="alert" className="text-danger">{error}</p>}
+        {loaded && !error && rows.length === 0 && <EmptyState icon={ScrollText} title="No audit events yet" />}
         {rows.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Outcome</th><th>IP</th><th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{new Date(r.at).toLocaleString()}</td>
-                  <td>{r.actor_username}</td>
-                  <td>{r.action}</td>
-                  <td>{r.target_type ? `${r.target_type}:${r.target_id ?? ''}` : ''}</td>
-                  <td><span className={`badge ${OUTCOME[r.outcome]}`}>{r.outcome}</span></td>
-                  <td>{r.source_ip ?? ''}</td>
-                  <td>
-                    {Object.keys(r.details).length > 0 && (
-                      <details>
-                        <summary>view</summary>
-                        <pre>{JSON.stringify(r.details, null, 2)}</pre>
-                      </details>
-                    )}
-                  </td>
+          <div className={table.wrap}>
+            <table className={table.table}>
+              <thead>
+                <tr>
+                  {["Time", "Actor", "Action", "Target", "Outcome", "IP", "Details"].map((h) => (
+                    <th key={h} className={table.th}>{h}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className={table.tr}>
+                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{new Date(r.at).toLocaleString()}</td>
+                    <td className={`${table.td} font-medium`}>{r.actor_username}</td>
+                    <td className={`${table.td} font-mono text-xs`}>{r.action}</td>
+                    <td className={`${table.td} font-mono text-xs text-muted`}>{r.target_type ? `${r.target_type}:${r.target_id ?? ""}` : ""}</td>
+                    <td className={table.td}><Badge tone={OUTCOME[r.outcome]}>{r.outcome}</Badge></td>
+                    <td className={`${table.td} font-mono text-xs text-muted`}>{r.source_ip ?? ""}</td>
+                    <td className={table.td}>
+                      {Object.keys(r.details).length > 0 && (
+                        <details>
+                          <summary className="cursor-pointer text-accent">view</summary>
+                          <pre className="mt-1 max-w-md overflow-x-auto rounded bg-canvas p-2 text-xs">{JSON.stringify(r.details, null, 2)}</pre>
+                        </details>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {next !== null && (
-          <button onClick={() => load(next)} style={{ marginTop: 12 }}>Load older</button>
+          <div className="mt-4 flex justify-center">
+            <Button onClick={() => load(next)}>
+              <ChevronDown className="size-4" aria-hidden /> Load older
+            </Button>
+          </div>
         )}
-      </div>
+      </Card>
     </div>
   )
 }

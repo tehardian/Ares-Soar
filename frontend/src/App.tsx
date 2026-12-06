@@ -1,7 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import { Layout } from './Layout'
-import { NAV } from './nav'
+import { ALL_ITEMS } from './nav'
 import { Login } from './pages/Login'
 import { AuditLogs } from './pages/AuditLogs'
 import { Overview } from './pages/Overview'
@@ -26,10 +26,10 @@ export function App() {
             <Route path="/" element={<Overview />} />
             <Route path="/audit" element={<AuditLogs />} />
             <Route path="/users" element={<Users />} />
-            {NAV.flatMap((g) => g.items)
+            {ALL_ITEMS
               .filter((i) => !BUILT.includes(i.path))
               .map((i) => (
-                <Route key={i.path} path={i.path} element={<Placeholder title={i.label} phase={i.phase} />} />
+                <Route key={i.path} path={i.path} element={<Placeholder title={i.label} phase={i.phase} icon={i.icon} />} />
               ))}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

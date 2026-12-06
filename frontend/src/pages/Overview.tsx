@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
+import { Gauge, HeartPulse, LayoutDashboard, Plug, Siren, Timer, type LucideIcon } from 'lucide-react'
 import { api } from '../api'
 import { useReady } from '../Layout'
+import { Badge, Card, EmptyState, PageHeader, StatusDot } from '../ui'
 
 type Integration = { name: string; status: 'configured' | 'not_configured' }
 
-const PLANNED = [
-  { title: 'Open incidents', phase: 2 },
-  { title: 'Alerts ingested (24h)', phase: 3 },
-  { title: 'MTTD / MTTR', phase: 7 },
+const LABEL: Record<string, string> = { wazuh: 'Wazuh', shuffle: 'Shuffle', thehive: 'TheHive', cortex: 'Cortex', virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB' }
+
+// No fabricated numbers: each tile says when its data arrives.
+const PLANNED: { title: string; phase: number; icon: LucideIcon }[] = [
+  { title: 'Open incidents', phase: 2, icon: Siren },
+  { title: 'Alerts ingested (24h)', phase: 3, icon: Gauge },
+  { title: 'MTTD / MTTR', phase: 7, icon: Timer },
 ]
 
 export function Overview() {
@@ -20,38 +25,37 @@ export function Overview() {
   }, [])
 
   return (
-    <div>
-      <h1>Overview</h1>
-      <div className="grid">
-        <section className="panel">
-          <h2>Platform readiness</h2>
-          <span className={`dot ${ready.ok === null ? 'unknown' : ready.ok ? 'ok' : 'bad'}`} /> {ready.detail}
-        </section>
+    <div className="space-y-6">
+      <PageHeader title="Overview" subtitle="Platform status at a glance" icon={LayoutDashboard} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card title="Readiness" icon={HeartPulse}>
+          <div className="flex items-center gap-3">
+            <StatusDot ok={ready.ok} />
+            <span className="font-medium">{ready.detail}</span>
+          </div>
+        </Card>
         {PLANNED.map((p) => (
-          <section className="panel" key={p.title}>
-            <h2>{p.title}</h2>
-            <div className="empty">No data yet: available after Phase {p.phase}.</div>
-          </section>
+          <Card key={p.title} title={p.title} icon={p.icon}>
+            <p className="text-2xl font-semibold text-line">—</p>
+            <p className="mt-1 text-xs text-muted">No data yet · available after Phase {p.phase}</p>
+          </Card>
         ))}
       </div>
-      <section className="panel">
-        <h2>Integrations</h2>
-        {error && <div className="error">{error}</div>}
-        {integrations && (
-          <table>
-            <tbody>
-              {integrations.map((i) => (
-                <tr key={i.name}>
-                  <td>{i.name}</td>
-                  <td>
-                    <span className={`badge ${i.status === 'configured' ? 'cyan' : 'grey'}`}>{i.status}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+      <Card title="Integrations" icon={Plug}>
+        {error && <p className="text-danger">{error}</p>}
+        {integrations?.length === 0 && <EmptyState icon={Plug} title="No integrations defined" />}
+        {integrations && integrations.length > 0 && (
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {integrations.map((i) => (
+              <li key={i.name} className="flex items-center justify-between rounded-lg border border-line bg-panel-2/50 px-3 py-2.5">
+                <span className="font-medium">{LABEL[i.name] ?? i.name}</span>
+                <Badge tone={i.status === 'configured' ? 'cyan' : 'grey'}>{i.status.replace('_', ' ')}</Badge>
+              </li>
+            ))}
+          </ul>
         )}
-      </section>
+      </Card>
     </div>
   )
 }
