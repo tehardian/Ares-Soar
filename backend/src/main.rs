@@ -1,8 +1,29 @@
+use std::io::IsTerminal;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
 use ares_backend::app::{AppState, router};
 use ares_backend::config::Config;
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(name = "ares-backend", about = "ARES SOAR backend")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Create an admin account. Reads the password from a prompt or the first line of stdin.
+    CreateAdmin {
+        #[arg(long)]
+        username: String,
+        /// Create another admin even if one already exists.
+        #[arg(long)]
+        force: bool,
+    },
+}
 
 #[tokio::main]
 async fn main() {
@@ -14,17 +35,34 @@ async fn main() {
         )
         .init();
 
-    if let Err(e) = run().await {
+    if let Err(e) = run(Cli::parse()).await {
         tracing::error!("{e:#}");
+        eprintln!("error: {e:#}");
         std::process::exit(1);
     }
 }
 
-async fn run() -> anyhow::Result<()> {
+async fn run(cli: Cli) -> anyhow::Result<()> {
     let config = Arc::new(Config::from_env()?);
-    let addr = SocketAddr::new(config.host, config.port);
     ares_backend::db::migrate(&config.migration_database_url).await?;
-    let state = AppState::connect(config).await?;
+    let state = AppState::connect(config.clone()).await?;
+
+    if let Some(Cmd::CreateAdmin { username, force }) = cli.cmd {
+        let password = if std::io::stdin().is_terminal() {
+            rpassword::prompt_password("Password: ")?
+        } else {
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line)?;
+            line.trim_end_matches(['\r', '\n']).to_string()
+        };
+        let id = ares_backend::cli::create_admin(&state.db, &username, &password, force)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        println!("created admin {username} ({id})");
+        return Ok(());
+    }
+
+    let addr = SocketAddr::new(config.host, config.port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, "ares-backend listening");
     axum::serve(

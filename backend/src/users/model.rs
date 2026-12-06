@@ -32,6 +32,33 @@ impl TryFrom<String> for Role {
     }
 }
 
+/// 3 to 64 characters from [A-Za-z0-9._-].
+pub fn validate_username(name: &str) -> Result<(), crate::error::AppError> {
+    let ok = (3..=64).contains(&name.len())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if ok {
+        Ok(())
+    } else {
+        Err(crate::error::AppError::BadRequest(
+            "username must be 3 to 64 characters: letters, digits, . _ -".into(),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn username_rules() {
+        use super::validate_username as v;
+        assert!(v("ab").is_err());
+        assert!(v("a.b_c-1").is_ok());
+        assert!(v("has space").is_err());
+        assert!(v(&"x".repeat(65)).is_err());
+    }
+}
+
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct User {
     pub id: Uuid,
