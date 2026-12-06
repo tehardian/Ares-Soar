@@ -44,10 +44,16 @@ impl FromRequestParts<AppState> for AuthUser {
             .await
             .map_err(|_| AppError::Unavailable("redis"))?
             .ok_or(AppError::Unauthorized)?;
+        // The DB, not the cached session, decides active state and role: revocation can't fail open.
+        let user = routes::find_user_by_id(st, data.user_id).await?;
+        let Some(user) = user.filter(|u| u.is_active) else {
+            let _ = session::destroy(&st.redis, &raw, data.user_id).await;
+            return Err(AppError::Unauthorized);
+        };
         Ok(AuthUser {
-            id: data.user_id,
-            username: data.username,
-            role: data.role,
+            id: user.id,
+            username: user.username,
+            role: user.role,
             session_raw: raw,
         })
     }

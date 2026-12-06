@@ -130,3 +130,36 @@ pub async fn session_for(app: &Router, st: &AppState, role: &str) -> (uuid::Uuid
     assert_eq!(s, StatusCode::OK);
     (id, name, cookie_of(&h))
 }
+
+/// A fake Redis that answers every command with an error, or nothing at all once `silent` is set.
+pub async fn fake_redis(silent: std::sync::Arc<std::sync::atomic::AtomicBool>) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = l.accept().await {
+            let silent = silent.clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                while let Ok(n) = s.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    if silent.load(std::sync::atomic::Ordering::SeqCst) {
+                        continue;
+                    }
+                    let cmds = String::from_utf8_lossy(&buf[..n])
+                        .lines()
+                        .filter(|l| l.starts_with('*'))
+                        .count();
+                    for _ in 0..cmds {
+                        if s.write_all(b"-ERR down\r\n").await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    format!("redis://{addr}/0")
+}

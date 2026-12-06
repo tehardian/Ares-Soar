@@ -34,6 +34,25 @@ pub fn dummy_verify(password: &str) {
     let _ = verify(password, &DUMMY);
 }
 
+// Async variants for request handlers: Argon2 is CPU/memory heavy and must not stall tokio workers.
+
+pub async fn hash_async(password: &str) -> anyhow::Result<String> {
+    let p = password.to_owned();
+    tokio::task::spawn_blocking(move || hash(&p)).await?
+}
+
+pub async fn verify_async(password: &str, hash: &str) -> bool {
+    let (p, h) = (password.to_owned(), hash.to_owned());
+    tokio::task::spawn_blocking(move || verify(&p, &h))
+        .await
+        .unwrap_or(false)
+}
+
+pub async fn dummy_verify_async(password: &str) {
+    let p = password.to_owned();
+    let _ = tokio::task::spawn_blocking(move || dummy_verify(&p)).await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

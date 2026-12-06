@@ -187,3 +187,54 @@ async fn patch_unknown_user_404() {
     .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
 }
+
+/// If the audit row can't be written, the admin change must not stick either.
+#[tokio::test]
+async fn admin_change_rolls_back_when_audit_fails() {
+    let (app, st) = common::test_app().await;
+    // Test-only constraint in ares_test: rejects one audit action for marked actors.
+    let owner = sqlx::PgPool::connect(st.config.migration_database_url.expose())
+        .await
+        .unwrap();
+    let _ = sqlx::query(
+        "ALTER TABLE audit_log ADD CONSTRAINT test_audit_fail CHECK
+         (NOT (actor_username LIKE 'ares-test-auditfail-%' AND action = 'user_role_changed')) NOT VALID",
+    )
+    .execute(&owner)
+    .await; // already exists on later runs
+
+    let name = format!("ares-test-auditfail-{}", uuid::Uuid::new_v4());
+    let hash = ares_backend::auth::password::hash(TEST_PASSWORD).unwrap();
+    sqlx::query("INSERT INTO users (username, password_hash, role) VALUES ($1, $2, 'admin')")
+        .bind(&name)
+        .bind(hash)
+        .execute(&st.db)
+        .await
+        .unwrap();
+    let (s, h, _) = send(
+        &app,
+        common::login(&name, TEST_PASSWORD, &common::rand_ip()),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let admin = common::cookie_of(&h);
+
+    let (uid, _) = common::create_user(&st, "analyst").await;
+    let (s, _, _) = send(
+        &app,
+        json_req(
+            "PATCH",
+            &format!("/api/users/{uid}"),
+            Some(&admin),
+            r#"{"role":"read_only"}"#,
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR);
+    let role: String = sqlx::query_scalar("SELECT role FROM users WHERE id = $1")
+        .bind(uid)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+    assert_eq!(role, "analyst", "change must roll back with its audit row");
+}

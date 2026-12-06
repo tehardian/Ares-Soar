@@ -30,20 +30,21 @@ pub async fn create_admin(
         }
     }
 
-    let hash = password::hash(password)?;
+    let hash = password::hash_async(password).await?;
+    let mut tx = db.begin().await.map_err(db_err)?;
     let id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, 'admin')
          ON CONFLICT (username) DO NOTHING RETURNING id",
     )
     .bind(username)
     .bind(hash)
-    .fetch_optional(db)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(db_err)?;
     let id = id.ok_or_else(|| AppError::Conflict("username taken".into()))?;
 
     audit::record(
-        db,
+        &mut *tx,
         AuditEntry {
             actor_user_id: None,
             actor_username: "system",
@@ -56,5 +57,6 @@ pub async fn create_admin(
         },
     )
     .await?;
+    tx.commit().await.map_err(db_err)?;
     Ok(id)
 }

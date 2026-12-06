@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
@@ -10,7 +12,6 @@ use uuid::Uuid;
 use super::model::{Role, validate_username};
 use crate::app::AppState;
 use crate::audit::{self, AuditEntry, Outcome};
-use crate::auth::routes::find_user_by_id;
 use crate::auth::{AuthUser, password, redis_err, session};
 use crate::client_ip::ClientIp;
 use crate::error::AppError;
@@ -55,16 +56,16 @@ fn db_err(e: sqlx::Error) -> AppError {
     AppError::Internal(e.into())
 }
 
-async fn log(
-    st: &AppState,
+async fn log<'c>(
+    db: impl sqlx::PgExecutor<'c>,
     caller: &AuthUser,
-    ip: ClientIp,
+    ip: IpAddr,
     action: &str,
     target: Uuid,
     details: Value,
 ) -> Result<(), AppError> {
     audit::record(
-        &st.db,
+        db,
         AuditEntry {
             actor_user_id: Some(caller.id),
             actor_username: &caller.username,
@@ -72,7 +73,7 @@ async fn log(
             target_type: Some("user"),
             target_id: Some(target.to_string()),
             outcome: Outcome::Success,
-            source_ip: Some(ip.0),
+            source_ip: Some(ip),
             details,
         },
     )
@@ -95,14 +96,15 @@ async fn list(
 
 async fn create(
     State(st): State<AppState>,
-    ip: ClientIp,
+    ClientIp(ip): ClientIp,
     caller: AuthUser,
     Json(req): Json<CreateReq>,
 ) -> Result<(StatusCode, Json<UserOut>), AppError> {
     caller.require(&[Role::Admin])?;
     validate_username(&req.username)?;
     password::validate(&req.password)?;
-    let hash = password::hash(&req.password)?;
+    let hash = password::hash_async(&req.password).await?;
+    let mut tx = st.db.begin().await.map_err(db_err)?;
     let user = sqlx::query_as::<_, UserOut>(
         "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3)
          ON CONFLICT (username) DO NOTHING
@@ -111,25 +113,19 @@ async fn create(
     .bind(&req.username)
     .bind(hash)
     .bind(req.role.as_str())
-    .fetch_optional(&st.db)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(db_err)?
     .ok_or_else(|| AppError::Conflict("username taken".into()))?;
-    log(
-        &st,
-        &caller,
-        ip,
-        "user_created",
-        user.id,
-        json!({ "username": user.username, "role": user.role }),
-    )
-    .await?;
+    let details = json!({ "username": user.username, "role": user.role });
+    log(&mut *tx, &caller, ip, "user_created", user.id, details).await?;
+    tx.commit().await.map_err(db_err)?;
     Ok((StatusCode::CREATED, Json(user)))
 }
 
 async fn update(
     State(st): State<AppState>,
-    ip: ClientIp,
+    ClientIp(ip): ClientIp,
     caller: AuthUser,
     Path(id): Path<Uuid>,
     Json(req): Json<PatchReq>,
@@ -142,7 +138,15 @@ async fn update(
             "you cannot demote or deactivate yourself".into(),
         ));
     }
-    let before = find_user_by_id(&st, id).await?.ok_or(AppError::NotFound)?;
+    // One transaction: row lock for accurate old values, and the change commits only with its audit rows.
+    let mut tx = st.db.begin().await.map_err(db_err)?;
+    let (old_role, old_active): (String, bool) =
+        sqlx::query_as("SELECT role, is_active FROM users WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db_err)?
+            .ok_or(AppError::NotFound)?;
     let after = sqlx::query_as::<_, UserOut>(
         "UPDATE users SET role = COALESCE($1, role), is_active = COALESCE($2, is_active), updated_at = now()
          WHERE id = $3
@@ -151,39 +155,28 @@ async fn update(
     .bind(req.role.map(Role::as_str))
     .bind(req.is_active)
     .bind(id)
-    .fetch_one(&st.db)
+    .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
 
-    let ip = ip.0;
-    if before.role != after.role {
-        log(
-            &st,
-            &caller,
-            ClientIp(ip),
-            "user_role_changed",
-            id,
-            json!({ "old": before.role, "new": after.role }),
-        )
-        .await?;
+    let role_changed = old_role != after.role.as_str();
+    let active_changed = old_active != after.is_active;
+    if role_changed {
+        let details = json!({ "old": old_role, "new": after.role });
+        log(&mut *tx, &caller, ip, "user_role_changed", id, details).await?;
     }
-    if before.is_active != after.is_active {
+    if active_changed {
         let action = if after.is_active {
             "user_activated"
         } else {
             "user_deactivated"
         };
-        log(
-            &st,
-            &caller,
-            ClientIp(ip),
-            action,
-            id,
-            json!({ "old": before.is_active, "new": after.is_active }),
-        )
-        .await?;
+        let details = json!({ "old": old_active, "new": after.is_active });
+        log(&mut *tx, &caller, ip, action, id, details).await?;
     }
-    if before.role != after.role || before.is_active != after.is_active {
+    tx.commit().await.map_err(db_err)?;
+    // After commit: the extractor re-checks the DB, so a failed revoke can no longer fail open.
+    if role_changed || active_changed {
         session::revoke_all(&st.redis, id)
             .await
             .map_err(redis_err)?;
@@ -193,27 +186,29 @@ async fn update(
 
 async fn reset_password(
     State(st): State<AppState>,
-    ip: ClientIp,
+    ClientIp(ip): ClientIp,
     caller: AuthUser,
     Path(id): Path<Uuid>,
     Json(req): Json<ResetReq>,
 ) -> Result<StatusCode, AppError> {
     caller.require(&[Role::Admin])?;
     password::validate(&req.new_password)?;
-    let hash = password::hash(&req.new_password)?;
+    let hash = password::hash_async(&req.new_password).await?;
+    let mut tx = st.db.begin().await.map_err(db_err)?;
     let n = sqlx::query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2")
         .bind(hash)
         .bind(id)
-        .execute(&st.db)
+        .execute(&mut *tx)
         .await
         .map_err(db_err)?
         .rows_affected();
     if n == 0 {
         return Err(AppError::NotFound);
     }
+    log(&mut *tx, &caller, ip, "password_reset", id, json!({})).await?;
+    tx.commit().await.map_err(db_err)?;
     session::revoke_all(&st.redis, id)
         .await
         .map_err(redis_err)?;
-    log(&st, &caller, ip, "password_reset", id, json!({})).await?;
     Ok(StatusCode::NO_CONTENT)
 }

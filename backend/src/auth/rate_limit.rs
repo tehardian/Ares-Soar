@@ -15,37 +15,42 @@ fn ip_key(ip: IpAddr) -> String {
     format!("rl:ip:{ip}")
 }
 
-/// True when either the username+IP or the IP counter is at its limit.
-pub async fn blocked(
+/// Counts this login attempt atomically, before the password is checked, so parallel
+/// guesses can't all slip under the limit. Returns true when the attempt is blocked.
+pub async fn attempt(
     redis: &ConnectionManager,
     username: &str,
     ip: IpAddr,
 ) -> redis::RedisResult<bool> {
+    let (u, i) = (user_key(username, ip), ip_key(ip));
     let mut r = redis.clone();
-    let (u, i): (Option<i64>, Option<i64>) = redis::pipe()
-        .get(user_key(username, ip))
-        .get(ip_key(ip))
+    let (nu, ni): (i64, i64) = redis::pipe()
+        .atomic()
+        .incr(&u, 1)
+        .cmd("EXPIRE")
+        .arg(&u)
+        .arg(WINDOW_SECS)
+        .arg("NX")
+        .ignore()
+        .incr(&i, 1)
+        .cmd("EXPIRE")
+        .arg(&i)
+        .arg(WINDOW_SECS)
+        .arg("NX")
+        .ignore()
         .query_async(&mut r)
         .await?;
-    Ok(u.unwrap_or(0) >= USER_LIMIT || i.unwrap_or(0) >= IP_LIMIT)
+    Ok(nu > USER_LIMIT || ni > IP_LIMIT)
 }
 
-pub async fn fail(redis: &ConnectionManager, username: &str, ip: IpAddr) -> redis::RedisResult<()> {
-    let mut r = redis.clone();
-    for k in [user_key(username, ip), ip_key(ip)] {
-        let n: i64 = r.incr(&k, 1).await?;
-        if n == 1 {
-            let _: () = r.expire(&k, WINDOW_SECS).await?;
-        }
-    }
-    Ok(())
-}
-
-pub async fn clear_user(
+/// A successful login un-counts itself: clears the username+IP counter and gives back its IP slot.
+pub async fn succeeded(
     redis: &ConnectionManager,
     username: &str,
     ip: IpAddr,
 ) -> redis::RedisResult<()> {
-    let _: () = redis.clone().del(user_key(username, ip)).await?;
+    let mut r = redis.clone();
+    let _: () = r.del(user_key(username, ip)).await?;
+    let _: i64 = r.decr(ip_key(ip), 1).await?;
     Ok(())
 }

@@ -55,8 +55,8 @@ pub fn session_cookie(st: &AppState, raw: String) -> Cookie<'static> {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn log(
-    st: &AppState,
+async fn log<'c>(
+    db: impl sqlx::PgExecutor<'c>,
     user_id: Option<Uuid>,
     username: &str,
     action: &str,
@@ -65,7 +65,7 @@ async fn log(
     details: Value,
 ) -> Result<(), AppError> {
     audit::record(
-        &st.db,
+        db,
         AuditEntry {
             actor_user_id: user_id,
             actor_username: username,
@@ -103,12 +103,12 @@ async fn login(
     Json(req): Json<LoginReq>,
 ) -> Result<(CookieJar, Json<Me>), AppError> {
     let name = req.username.trim();
-    if rate_limit::blocked(&st.redis, name, ip)
+    if rate_limit::attempt(&st.redis, name, ip)
         .await
         .map_err(redis_err)?
     {
         log(
-            &st,
+            &st.db,
             None,
             name,
             "login_blocked",
@@ -123,20 +123,19 @@ async fn login(
     let user = find_user(&st, name).await?;
     let reason = match &user {
         None => {
-            password::dummy_verify(&req.password);
+            password::dummy_verify_async(&req.password).await;
             Some("unknown_user")
         }
-        Some(u) if !password::verify(&req.password, &u.password_hash) => Some("bad_password"),
+        Some(u) if !password::verify_async(&req.password, &u.password_hash).await => {
+            Some("bad_password")
+        }
         Some(u) if !u.is_active => Some("inactive"),
         Some(_) => None,
     };
     if let Some(reason) = reason {
-        rate_limit::fail(&st.redis, name, ip)
-            .await
-            .map_err(redis_err)?;
         let id = user.as_ref().map(|u| u.id);
         log(
-            &st,
+            &st.db,
             id,
             name,
             "login_failure",
@@ -149,12 +148,12 @@ async fn login(
     }
 
     let user = user.expect("checked above");
-    rate_limit::clear_user(&st.redis, name, ip)
+    rate_limit::succeeded(&st.redis, name, ip)
         .await
         .map_err(redis_err)?;
     let raw = session::create(&st.redis, &user).await.map_err(redis_err)?;
     log(
-        &st,
+        &st.db,
         Some(user.id),
         &user.username,
         "login_success",
@@ -184,7 +183,7 @@ async fn logout(
         .await
         .map_err(redis_err)?;
     log(
-        &st,
+        &st.db,
         Some(user.id),
         &user.username,
         "logout",
@@ -218,9 +217,9 @@ async fn change_password(
     let user = find_user_by_id(&st, caller.id)
         .await?
         .ok_or(AppError::Unauthorized)?;
-    if !password::verify(&req.current_password, &user.password_hash) {
+    if !password::verify_async(&req.current_password, &user.password_hash).await {
         log(
-            &st,
+            &st.db,
             Some(user.id),
             &user.username,
             "password_changed",
@@ -231,19 +230,17 @@ async fn change_password(
         .await?;
         return Err(AppError::BadRequest("current password is incorrect".into()));
     }
-    let hash = password::hash(&req.new_password)?;
+    let hash = password::hash_async(&req.new_password).await?;
+    let db_err = |e: sqlx::Error| AppError::Internal(e.into());
+    let mut tx = st.db.begin().await.map_err(db_err)?;
     sqlx::query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2")
         .bind(hash)
         .bind(user.id)
-        .execute(&st.db)
+        .execute(&mut *tx)
         .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    session::revoke_all(&st.redis, user.id)
-        .await
-        .map_err(redis_err)?;
-    let raw = session::create(&st.redis, &user).await.map_err(redis_err)?;
+        .map_err(db_err)?;
     log(
-        &st,
+        &mut *tx,
         Some(user.id),
         &user.username,
         "password_changed",
@@ -252,5 +249,10 @@ async fn change_password(
         json!({}),
     )
     .await?;
+    tx.commit().await.map_err(db_err)?;
+    session::revoke_all(&st.redis, user.id)
+        .await
+        .map_err(redis_err)?;
+    let raw = session::create(&st.redis, &user).await.map_err(redis_err)?;
     Ok((StatusCode::NO_CONTENT, jar.add(session_cookie(&st, raw))))
 }

@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use sqlx::PgPool;
+use sqlx::PgExecutor;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -33,7 +33,8 @@ pub struct AuditEntry<'a> {
     pub details: serde_json::Value,
 }
 
-pub async fn record(db: &PgPool, e: AuditEntry<'_>) -> Result<(), AppError> {
+/// Takes a pool or a transaction: write the audit row in the same transaction as the change it records.
+pub async fn record<'c>(db: impl PgExecutor<'c>, e: AuditEntry<'_>) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO audit_log
            (actor_user_id, actor_username, action, target_type, target_id, outcome, source_ip, details)

@@ -215,3 +215,103 @@ async fn non_json_login_415() {
     let (s, _, _) = send(&app, req).await;
     assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
+
+#[tokio::test]
+async fn session_rejected_when_deactivated_in_db_without_revoke() {
+    let (app, st) = common::test_app().await;
+    let (id, _, c) = common::session_for(&app, &st, "analyst").await;
+    // Simulates a revoke that never reached Redis.
+    sqlx::query("UPDATE users SET is_active = false WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await
+        .unwrap();
+    let (s, _, _) = send(&app, common::get_with("/api/auth/me", &c)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn session_role_comes_from_db() {
+    let (app, st) = common::test_app().await;
+    let (id, _, c) = common::session_for(&app, &st, "admin").await;
+    sqlx::query("UPDATE users SET role = 'read_only' WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await
+        .unwrap();
+    let (_, _, b) = send(&app, common::get_with("/api/auth/me", &c)).await;
+    assert_eq!(b["role"], "read_only");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn rate_limit_attempt_is_atomic() {
+    let (_, st) = common::test_app().await;
+    let ip: std::net::IpAddr = rand_ip().parse().unwrap();
+    let user = format!("ares-test-{}", uuid::Uuid::new_v4());
+    let tasks: Vec<_> = (0..10)
+        .map(|_| {
+            let (r, u) = (st.redis.clone(), user.clone());
+            tokio::spawn(async move {
+                ares_backend::auth::rate_limit::attempt(&r, &u, ip)
+                    .await
+                    .unwrap()
+            })
+        })
+        .collect();
+    let mut allowed = 0;
+    for t in tasks {
+        if !t.await.unwrap() {
+            allowed += 1;
+        }
+    }
+    assert_eq!(allowed, 5);
+}
+
+/// Single-threaded runtime: if Argon2 ran on the async thread, six logins would take ~6x one hash.
+#[tokio::test]
+async fn argon2_does_not_block_async_runtime() {
+    let (app, st) = common::test_app().await;
+    let hash = ares_backend::auth::password::hash(TEST_PASSWORD).unwrap();
+    let t = std::time::Instant::now();
+    ares_backend::auth::password::verify(TEST_PASSWORD, &hash);
+    let one = t.elapsed();
+
+    let mut users = Vec::new();
+    for _ in 0..6 {
+        users.push(create_user(&st, "analyst").await.1);
+    }
+    let round = |users: Vec<String>| {
+        users
+            .into_iter()
+            .map(|n| {
+                let app = app.clone();
+                tokio::spawn(async move {
+                    send(&app, login(&n, "wrong-password-123", &rand_ip()))
+                        .await
+                        .0
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    // Warm-up: opens the DB pool connections (SCRAM auth is CPU work) outside the measurement.
+    for task in round(users.clone()) {
+        task.await.unwrap();
+    }
+    let t = std::time::Instant::now();
+    let tasks: Vec<_> = users
+        .into_iter()
+        .map(|n| {
+            let app = app.clone();
+            tokio::spawn(async move {
+                send(&app, login(&n, "wrong-password-123", &rand_ip()))
+                    .await
+                    .0
+            })
+        })
+        .collect();
+    for task in tasks {
+        assert_eq!(task.await.unwrap(), StatusCode::UNAUTHORIZED);
+    }
+    let all = t.elapsed();
+    assert!(all < one * 4, "6 logins took {all:?}, one hash {one:?}");
+}
