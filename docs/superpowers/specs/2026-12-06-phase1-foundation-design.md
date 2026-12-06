@@ -26,7 +26,7 @@ ARES is an independent portfolio SOAR. It must run locally, do real work and sur
 - Secrets in Git or in logs.
 
 ## Constraints
-- Environment: WSL2 Ubuntu-24.04, project at `~/projects/ares-soar`. Use the distro's native Docker Engine (docker.io 29), not Docker Desktop.
+- Environment: WSL2 Ubuntu-24.04, project at `D:\ares` (WSL path `/mnt/d/ares`; owner request 2026-12-06), built with the WSL toolchain. Use the distro's native Docker Engine (docker.io 29), not Docker Desktop.
 - Ports: another project holds 5432, 3000 and 4000. ARES uses Postgres on 127.0.0.1:15432, Redis on 127.0.0.1:16379, the backend on 8080 and Vite on 5173.
 - Machine: 7.4 GB RAM in WSL, 12 cores.
 
