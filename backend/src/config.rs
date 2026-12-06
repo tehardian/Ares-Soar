@@ -48,6 +48,8 @@ pub struct Config {
     pub migration_database_url: Secret,
     pub redis_url: Secret,
     pub integrations: Vec<IntegrationConfig>,
+    /// Bearer token Wazuh sends with each alert; None = not configured.
+    pub wazuh_webhook_token: Option<Secret>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -88,11 +90,17 @@ impl Config {
             })
             .collect::<Result<_, _>>()?;
 
+        let wazuh_webhook_token = match get("WAZUH_WEBHOOK_TOKEN") {
+            Some(t) if t.len() < 32 => {
+                return Err(ConfigError(
+                    "WAZUH_WEBHOOK_TOKEN must be at least 32 characters".into(),
+                ));
+            }
+            t => t.map(|t| Secret(t.to_string())),
+        };
+
         let groups: [(&'static str, &[&str]); 7] = [
-            (
-                "wazuh",
-                &["WAZUH_BASE_URL", "WAZUH_USERNAME", "WAZUH_PASSWORD"],
-            ),
+            ("wazuh", &["WAZUH_WEBHOOK_TOKEN"]),
             ("shuffle", &["SHUFFLE_BASE_URL"]),
             ("thehive", &["THEHIVE_BASE_URL"]),
             ("cortex", &["CORTEX_BASE_URL"]),
@@ -118,6 +126,7 @@ impl Config {
             migration_database_url: Secret(req("MIGRATION_DATABASE_URL")?.to_string()),
             redis_url: Secret(req("REDIS_URL")?.to_string()),
             integrations,
+            wazuh_webhook_token,
         })
     }
 }
@@ -164,12 +173,20 @@ mod tests {
     }
 
     #[test]
-    fn wazuh_partial_is_not_configured() {
+    fn wazuh_token_configures_and_must_be_long() {
         let mut m = required();
-        m.insert("WAZUH_BASE_URL".into(), "https://w".into());
+        m.insert("WAZUH_WEBHOOK_TOKEN".into(), "short".into());
+        assert!(Config::from_map(&m).is_err());
+        m.insert("WAZUH_WEBHOOK_TOKEN".into(), "x".repeat(32));
         let c = Config::from_map(&m).unwrap();
-        let w = c.integrations.iter().find(|i| i.name == "wazuh").unwrap();
-        assert!(!w.configured);
+        assert!(
+            c.integrations
+                .iter()
+                .find(|i| i.name == "wazuh")
+                .unwrap()
+                .configured
+        );
+        assert_eq!(c.wazuh_webhook_token.unwrap().expose().len(), 32);
     }
 
     #[test]

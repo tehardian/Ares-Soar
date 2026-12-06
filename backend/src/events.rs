@@ -19,7 +19,9 @@ use crate::users::model::Role;
 pub const EVENT_SEVERITIES: &[&str] = &["info", "low", "medium", "high", "critical"];
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/api/events", get(list).post(ingest))
+    Router::new()
+        .route("/api/events", get(list).post(ingest))
+        .route("/api/events/stats", get(stats))
 }
 
 pub fn db_err(e: sqlx::Error) -> AppError {
@@ -54,20 +56,21 @@ pub fn limit_of(limit: Option<i64>) -> i64 {
     limit.unwrap_or(50).clamp(1, 200)
 }
 
+/// An event as a source delivers it, before validation.
 #[derive(Deserialize)]
-struct IngestReq {
-    source: String,
-    source_event_id: String,
-    occurred_at: DateTime<Utc>,
-    severity: String,
-    category: String,
-    title: String,
-    host: Option<String>,
-    src_ip: Option<IpAddr>,
-    dst_ip: Option<IpAddr>,
-    username: Option<String>,
+pub struct NewEvent {
+    pub source: String,
+    pub source_event_id: String,
+    pub occurred_at: DateTime<Utc>,
+    pub severity: String,
+    pub category: String,
+    pub title: String,
+    pub host: Option<String>,
+    pub src_ip: Option<IpAddr>,
+    pub dst_ip: Option<IpAddr>,
+    pub username: Option<String>,
     #[serde(default)]
-    raw: Option<Value>,
+    pub raw: Option<Value>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -87,7 +90,7 @@ pub struct EventOut {
     pub raw: Value,
 }
 
-fn validate(r: &IngestReq) -> Result<(), AppError> {
+fn validate(r: &NewEvent) -> Result<(), AppError> {
     let source_ok = (1..=64).contains(&r.source.len())
         && r.source
             .chars()
@@ -113,11 +116,22 @@ async fn ingest(
     State(st): State<AppState>,
     ClientIp(ip): ClientIp,
     caller: AuthUser,
-    Json(r): Json<IngestReq>,
+    Json(r): Json<NewEvent>,
 ) -> Result<(StatusCode, Json<EventOut>), AppError> {
     caller.require(&[Role::Admin, Role::Analyst])?;
-    validate(&r)?;
-    let mut tx = st.db.begin().await.map_err(db_err)?;
+    let (status, ev) = store(&st.db, &r, Some((&caller, ip))).await?;
+    Ok((status, Json(ev)))
+}
+
+/// Validates and stores an event. A duplicate (source, source_event_id) returns 200 with the stored
+/// event and changes nothing; a new one returns 201. `actor` adds an audit row in the same transaction.
+pub async fn store(
+    db: &sqlx::PgPool,
+    r: &NewEvent,
+    actor: Option<(&AuthUser, IpAddr)>,
+) -> Result<(StatusCode, EventOut), AppError> {
+    validate(r)?;
+    let mut tx = db.begin().await.map_err(db_err)?;
     let inserted = sqlx::query_as::<_, EventOut>(
         "INSERT INTO events (source, source_event_id, occurred_at, severity, category, title,
                              host, src_ip, dst_ip, username, raw)
@@ -151,27 +165,29 @@ async fn ingest(
         )
         .bind(&r.source)
         .bind(r.source_event_id.trim())
-        .fetch_one(&st.db)
+        .fetch_one(db)
         .await
         .map_err(db_err)?;
-        return Ok((StatusCode::OK, Json(ev)));
+        return Ok((StatusCode::OK, ev));
     };
-    audit::record(
-        &mut *tx,
-        AuditEntry {
-            actor_user_id: Some(caller.id),
-            actor_username: &caller.username,
-            action: "event_ingested",
-            target_type: Some("event"),
-            target_id: Some(ev.id.to_string()),
-            outcome: Outcome::Success,
-            source_ip: Some(ip),
-            details: json!({ "source": ev.source, "source_event_id": ev.source_event_id }),
-        },
-    )
-    .await?;
+    if let Some((caller, ip)) = actor {
+        audit::record(
+            &mut *tx,
+            AuditEntry {
+                actor_user_id: Some(caller.id),
+                actor_username: &caller.username,
+                action: "event_ingested",
+                target_type: Some("event"),
+                target_id: Some(ev.id.to_string()),
+                outcome: Outcome::Success,
+                source_ip: Some(ip),
+                details: json!({ "source": ev.source, "source_event_id": ev.source_event_id }),
+            },
+        )
+        .await?;
+    }
     tx.commit().await.map_err(db_err)?;
-    Ok((StatusCode::CREATED, Json(ev)))
+    Ok((StatusCode::CREATED, ev))
 }
 
 #[derive(Deserialize)]
@@ -208,4 +224,14 @@ async fn list(
         .then(|| items.last().map(|e| e.id))
         .flatten();
     Ok(Json(json!({ "items": items, "next_before": next })))
+}
+
+async fn stats(State(st): State<AppState>, _caller: AuthUser) -> Result<Json<Value>, AppError> {
+    let n: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM events WHERE received_at > now() - interval '24 hours'",
+    )
+    .fetch_one(&st.db)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(json!({ "last_24h": n })))
 }

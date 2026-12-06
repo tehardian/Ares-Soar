@@ -23,6 +23,7 @@ pub fn test_config() -> Config {
         m.insert(k.into(), v);
     }
     m.insert("APP_ENV".into(), "test".into());
+    m.insert("WAZUH_WEBHOOK_TOKEN".into(), WAZUH_TOKEN.into());
     m.insert("TRUSTED_PROXIES".into(), "127.0.0.1".into());
     Config::from_map(&m).expect("test config")
 }
@@ -79,6 +80,7 @@ pub fn json_req(method: &str, uri: &str, cookie: Option<&str>, body: &str) -> Re
 }
 
 pub const TEST_PASSWORD: &str = "correct-horse-battery";
+pub const WAZUH_TOKEN: &str = "test-wazuh-token-0123456789abcdef0123";
 
 /// Inserts an active user with TEST_PASSWORD and a unique name.
 pub async fn create_user(st: &AppState, role: &str) -> (uuid::Uuid, String) {

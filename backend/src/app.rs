@@ -48,6 +48,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::audit_routes::router())
         .merge(crate::events::router())
         .merge(crate::incidents::router())
+        .merge(crate::wazuh::router())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(15),

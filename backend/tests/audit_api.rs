@@ -52,14 +52,21 @@ async fn audit_view_is_audited() {
 }
 
 #[tokio::test]
-async fn integrations_all_not_configured_in_test() {
+async fn only_wazuh_configured_in_test() {
     let (app, st) = common::test_app().await;
     let (_, _, c) = session_for(&app, &st, "read_only").await;
     let (s, _, b) = send(&app, get_with("/api/integrations", &c)).await;
     assert_eq!(s, StatusCode::OK);
     let list = b.as_array().unwrap();
     assert_eq!(list.len(), 7);
-    assert!(list.iter().all(|i| i["status"] == "not_configured"));
+    for i in list {
+        let want = if i["name"] == "wazuh" {
+            "configured"
+        } else {
+            "not_configured"
+        };
+        assert_eq!(i["status"], want, "{i}");
+    }
 }
 
 #[tokio::test]

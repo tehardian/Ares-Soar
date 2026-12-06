@@ -10,3 +10,4 @@ pub mod error;
 pub mod events;
 pub mod incidents;
 pub mod users;
+pub mod wazuh;

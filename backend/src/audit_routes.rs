@@ -79,7 +79,16 @@ async fn list(
     Ok(Json(json!({ "items": items, "next_before_id": next })))
 }
 
-async fn integrations(State(st): State<AppState>, _caller: AuthUser) -> Json<Value> {
+async fn integrations(
+    State(st): State<AppState>,
+    _caller: AuthUser,
+) -> Result<Json<Value>, AppError> {
+    // An integration's events carry its name as source, so the newest one is its last delivery.
+    let last: Vec<(String, DateTime<Utc>)> =
+        sqlx::query_as("SELECT source, max(received_at) FROM events GROUP BY source")
+            .fetch_all(&st.db)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
     let list: Vec<Value> = st
         .config
         .integrations
@@ -90,8 +99,9 @@ async fn integrations(State(st): State<AppState>, _caller: AuthUser) -> Json<Val
             } else {
                 "not_configured"
             };
-            json!({ "name": i.name, "status": status })
+            let at = last.iter().find(|(s, _)| s == i.name).map(|(_, t)| t);
+            json!({ "name": i.name, "status": status, "last_event_at": at })
         })
         .collect();
-    Json(Value::Array(list))
+    Ok(Json(Value::Array(list)))
 }
