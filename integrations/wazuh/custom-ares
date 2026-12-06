@@ -1,0 +1,53 @@
+#!/var/ossec/framework/python/bin/python3
+"""Wazuh -> ARES SOAR alert forwarder.
+
+Wazuh's integrator calls: custom-ares <alert_file> <api_key> <hook_url> [debug]
+It sends the alert JSON to <hook_url> with "Authorization: Bearer <api_key>".
+Standard library only, so it runs on Wazuh's bundled Python.
+"""
+import json
+import sys
+import urllib.error
+import urllib.request
+
+LOG = "/var/ossec/logs/integrations.log"
+
+
+def log(msg: str) -> None:
+    try:
+        with open(LOG, "a") as f:
+            f.write(f"custom-ares: {msg}\n")
+    except OSError:
+        print(f"custom-ares: {msg}", file=sys.stderr)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 4:
+        log("usage: custom-ares <alert_file> <api_key> <hook_url>")
+        return 2
+    alert_file, token, url = argv[1], argv[2], argv[3]
+    with open(alert_file) as f:
+        alert = json.load(f)
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(alert).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as res:
+            if res.status not in (200, 201):
+                log(f"alert {alert.get('id')}: unexpected HTTP {res.status}")
+                return 1
+    except urllib.error.HTTPError as e:
+        # Never log the token; the status and ARES's message are enough to diagnose.
+        log(f"alert {alert.get('id')}: HTTP {e.code} {e.read(300).decode(errors='replace')}")
+        return 1
+    except (urllib.error.URLError, TimeoutError) as e:
+        log(f"alert {alert.get('id')}: ARES unreachable: {e}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
