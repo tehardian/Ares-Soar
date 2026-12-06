@@ -7,4 +7,5 @@ pub mod client_ip;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod events;
 pub mod users;
