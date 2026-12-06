@@ -30,3 +30,9 @@ uuid = { version = "1.29.3", features = ["v4", "serde"] }
 [dev-dependencies]
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
+
+# Argon2 is unusably slow unoptimized; keeps dev builds and tests fast.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

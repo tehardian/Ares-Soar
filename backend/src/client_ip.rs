@@ -25,10 +25,10 @@ impl FromRequestParts<AppState> for ClientIp {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, AppError> {
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .ok_or_else(|| anyhow::anyhow!("missing ConnectInfo"))?
+        // The extractor (not extensions.get) also honours MockConnectInfo in tests.
+        let peer = ConnectInfo::<SocketAddr>::from_request_parts(parts, st)
+            .await
+            .map_err(|e| anyhow::anyhow!("missing ConnectInfo: {e}"))?
             .0
             .ip();
         let xff = parts

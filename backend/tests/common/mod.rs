@@ -59,3 +59,74 @@ pub async fn send(
 pub fn get(uri: &str) -> Request<Body> {
     Request::get(uri).body(Body::empty()).unwrap()
 }
+
+pub fn get_with(uri: &str, cookie: &str) -> Request<Body> {
+    Request::get(uri)
+        .header("cookie", cookie)
+        .body(Body::empty())
+        .unwrap()
+}
+
+pub fn json_req(method: &str, uri: &str, cookie: Option<&str>, body: &str) -> Request<Body> {
+    let mut b = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(c) = cookie {
+        b = b.header("cookie", c);
+    }
+    b.body(Body::from(body.to_string())).unwrap()
+}
+
+pub const TEST_PASSWORD: &str = "correct-horse-battery";
+
+/// Inserts an active user with TEST_PASSWORD and a unique name.
+pub async fn create_user(st: &AppState, role: &str) -> (uuid::Uuid, String) {
+    static HASH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let hash = HASH.get_or_init(|| ares_backend::auth::password::hash(TEST_PASSWORD).unwrap());
+    let name = format!("ares-test-{}", uuid::Uuid::new_v4());
+    let id = sqlx::query_scalar(
+        "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(&name)
+    .bind(hash)
+    .bind(role)
+    .fetch_one(&st.db)
+    .await
+    .unwrap();
+    (id, name)
+}
+
+/// A fresh client IP per test so rate-limit counters don't collide.
+pub fn rand_ip() -> String {
+    let b = uuid::Uuid::new_v4().into_bytes();
+    format!("10.{}.{}.{}", b[0], b[1], b[2])
+}
+
+pub fn login(user: &str, pass: &str, ip: &str) -> Request<Body> {
+    let body = serde_json::json!({ "username": user, "password": pass }).to_string();
+    let mut r = json_req("POST", "/api/auth/login", None, &body);
+    r.headers_mut()
+        .insert("x-forwarded-for", ip.parse().unwrap());
+    r
+}
+
+/// "ares_session=<value>" from a Set-Cookie response header.
+pub fn cookie_of(h: &axum::http::HeaderMap) -> String {
+    h.get("set-cookie")
+        .expect("set-cookie")
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string()
+}
+
+/// Logs in a fresh user of `role`; returns its id, name and cookie.
+pub async fn session_for(app: &Router, st: &AppState, role: &str) -> (uuid::Uuid, String, String) {
+    let (id, name) = create_user(st, role).await;
+    let (s, h, _) = send(app, login(&name, TEST_PASSWORD, &rand_ip())).await;
+    assert_eq!(s, StatusCode::OK);
+    (id, name, cookie_of(&h))
+}
