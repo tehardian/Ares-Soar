@@ -1,0 +1,97 @@
+use axum::extract::{Query, State};
+use axum::routing::get;
+use axum::{Json, Router};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::app::AppState;
+use crate::audit::{self, AuditEntry, Outcome};
+use crate::auth::AuthUser;
+use crate::client_ip::ClientIp;
+use crate::error::AppError;
+use crate::users::model::Role;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/audit", get(list))
+        .route("/api/integrations", get(integrations))
+}
+
+#[derive(Deserialize)]
+struct Page {
+    limit: Option<i64>,
+    before_id: Option<i64>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct AuditRow {
+    id: i64,
+    at: DateTime<Utc>,
+    actor_user_id: Option<Uuid>,
+    actor_username: String,
+    action: String,
+    target_type: Option<String>,
+    target_id: Option<String>,
+    outcome: String,
+    source_ip: Option<String>,
+    details: Value,
+}
+
+async fn list(
+    State(st): State<AppState>,
+    ClientIp(ip): ClientIp,
+    caller: AuthUser,
+    Query(p): Query<Page>,
+) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
+    let limit = p.limit.unwrap_or(50).clamp(1, 200);
+    let items = sqlx::query_as::<_, AuditRow>(
+        "SELECT id, at, actor_user_id, actor_username, action, target_type, target_id, outcome,
+                host(source_ip) AS source_ip, details
+         FROM audit_log WHERE ($1::bigint IS NULL OR id < $1)
+         ORDER BY id DESC LIMIT $2",
+    )
+    .bind(p.before_id)
+    .bind(limit)
+    .fetch_all(&st.db)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    let next = (items.len() as i64 == limit)
+        .then(|| items.last().map(|r| r.id))
+        .flatten();
+
+    audit::record(
+        &st.db,
+        AuditEntry {
+            actor_user_id: Some(caller.id),
+            actor_username: &caller.username,
+            action: "audit_viewed",
+            target_type: None,
+            target_id: None,
+            outcome: Outcome::Success,
+            source_ip: Some(ip),
+            details: json!({ "limit": limit, "before_id": p.before_id }),
+        },
+    )
+    .await?;
+    Ok(Json(json!({ "items": items, "next_before_id": next })))
+}
+
+async fn integrations(State(st): State<AppState>, _caller: AuthUser) -> Json<Value> {
+    let list: Vec<Value> = st
+        .config
+        .integrations
+        .iter()
+        .map(|i| {
+            let status = if i.configured {
+                "configured"
+            } else {
+                "not_configured"
+            };
+            json!({ "name": i.name, "status": status })
+        })
+        .collect();
+    Json(Value::Array(list))
+}
