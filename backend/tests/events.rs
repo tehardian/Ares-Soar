@@ -34,13 +34,35 @@ async fn ingest_creates_then_dedups() {
 async fn ingest_validates_fields() {
     let (app, st) = common::test_app().await;
     let (_, _, c) = session_for(&app, &st, "analyst").await;
-    let (s, _, _) = send(&app, json_req("POST", "/api/events", Some(&c), &event("Bad Source", "x", "high"))).await;
+    let (s, _, _) = send(
+        &app,
+        json_req(
+            "POST",
+            "/api/events",
+            Some(&c),
+            &event("Bad Source", "x", "high"),
+        ),
+    )
+    .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (s, _, _) = send(&app, json_req("POST", "/api/events", Some(&c), &event(&src(), "x", "bogus"))).await;
+    let (s, _, _) = send(
+        &app,
+        json_req(
+            "POST",
+            "/api/events",
+            Some(&c),
+            &event(&src(), "x", "bogus"),
+        ),
+    )
+    .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let mut v: serde_json::Value = serde_json::from_str(&event(&src(), "x", "low")).unwrap();
     v["title"] = json!("");
-    let (s, _, _) = send(&app, json_req("POST", "/api/events", Some(&c), &v.to_string())).await;
+    let (s, _, _) = send(
+        &app,
+        json_req("POST", "/api/events", Some(&c), &v.to_string()),
+    )
+    .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
 }
 
@@ -48,9 +70,16 @@ async fn ingest_validates_fields() {
 async fn read_only_lists_but_cannot_ingest() {
     let (app, st) = common::test_app().await;
     let (_, _, c) = session_for(&app, &st, "read_only").await;
-    let (s, _, _) = send(&app, json_req("POST", "/api/events", Some(&c), &event(&src(), "x", "low"))).await;
+    let (s, _, _) = send(
+        &app,
+        json_req("POST", "/api/events", Some(&c), &event(&src(), "x", "low")),
+    )
+    .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
-    assert_eq!(send(&app, get_with("/api/events", &c)).await.0, StatusCode::OK);
+    assert_eq!(
+        send(&app, get_with("/api/events", &c)).await.0,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test]
@@ -59,24 +88,65 @@ async fn list_filters_and_paginates() {
     let (_, _, c) = session_for(&app, &st, "analyst").await;
     let s = src();
     for (i, sev) in ["low", "high", "high"].iter().enumerate() {
-        send(&app, json_req("POST", "/api/events", Some(&c), &event(&s, &format!("e{i}"), sev))).await;
+        send(
+            &app,
+            json_req(
+                "POST",
+                "/api/events",
+                Some(&c),
+                &event(&s, &format!("e{i}"), sev),
+            ),
+        )
+        .await;
     }
-    let (_, _, b) = send(&app, get_with(&format!("/api/events?source={s}&severity=high"), &c)).await;
+    let (_, _, b) = send(
+        &app,
+        get_with(&format!("/api/events?source={s}&severity=high"), &c),
+    )
+    .await;
     assert_eq!(b["items"].as_array().unwrap().len(), 2);
-    let (_, _, p1) = send(&app, get_with(&format!("/api/events?source={s}&limit=2"), &c)).await;
+    let (_, _, p1) = send(
+        &app,
+        get_with(&format!("/api/events?source={s}&limit=2"), &c),
+    )
+    .await;
     assert_eq!(p1["items"].as_array().unwrap().len(), 2);
     let next = p1["next_before"].as_str().expect("cursor").to_string();
-    let (_, _, p2) = send(&app, get_with(&format!("/api/events?source={s}&limit=2&before={next}"), &c)).await;
+    let (_, _, p2) = send(
+        &app,
+        get_with(&format!("/api/events?source={s}&limit=2&before={next}"), &c),
+    )
+    .await;
     let p2 = p2["items"].as_array().unwrap();
     assert_eq!(p2.len(), 1);
-    assert!(p1["items"].as_array().unwrap().iter().all(|e| e["id"] != p2[0]["id"]));
+    assert!(
+        p1["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["id"] != p2[0]["id"])
+    );
 }
 
 #[tokio::test]
 async fn events_are_append_only() {
     let (app, st) = common::test_app().await;
     let (_, _, c) = session_for(&app, &st, "analyst").await;
-    send(&app, json_req("POST", "/api/events", Some(&c), &event(&src(), "x", "low"))).await;
-    assert!(sqlx::query("UPDATE events SET title = 'x'").execute(&st.db).await.is_err());
-    assert!(sqlx::query("DELETE FROM events").execute(&st.db).await.is_err());
+    send(
+        &app,
+        json_req("POST", "/api/events", Some(&c), &event(&src(), "x", "low")),
+    )
+    .await;
+    assert!(
+        sqlx::query("UPDATE events SET title = 'x'")
+            .execute(&st.db)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query("DELETE FROM events")
+            .execute(&st.db)
+            .await
+            .is_err()
+    );
 }

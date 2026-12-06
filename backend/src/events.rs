@@ -31,7 +31,10 @@ pub fn one_of(field: &str, value: &str, allowed: &[&str]) -> Result<(), AppError
     if allowed.contains(&value) {
         Ok(())
     } else {
-        Err(AppError::BadRequest(format!("{field} must be one of {}", allowed.join(", "))))
+        Err(AppError::BadRequest(format!(
+            "{field} must be one of {}",
+            allowed.join(", ")
+        )))
     }
 }
 
@@ -41,7 +44,9 @@ pub fn len_in(field: &str, value: &str, min: usize, max: usize) -> Result<(), Ap
     if (min..=max).contains(&n) {
         Ok(())
     } else {
-        Err(AppError::BadRequest(format!("{field} must be {min} to {max} characters")))
+        Err(AppError::BadRequest(format!(
+            "{field} must be {min} to {max} characters"
+        )))
     }
 }
 
