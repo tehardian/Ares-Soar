@@ -12,8 +12,19 @@ Full plan, scope and roadmap: @project.md
 - Never run `docker compose down -v` unless explicitly asked.
 - Use context7 for Axum / Tokio / SQLx / React API docs instead of answering from memory.
 
-## Commands (backend, once it exists)
+## Environment
+Files live in `D:\ares`; run cargo, npm and docker from WSL Ubuntu-24.04 at `/mnt/d/ares`
+(native Docker Engine, not Docker Desktop). Ports: Postgres 15432, Redis 16379, backend 8080, Vite 5173.
+Tests use the `ares_test` database and Redis db 1 (`TEST_*` vars in `.env`).
+
+## Commands (from /mnt/d/ares in WSL)
 ```
-cd backend && cargo fmt --check && cargo check && cargo test
-docker compose -f deployment/docker-compose.yml up -d --build
+docker compose -f deployment/docker-compose.yml up -d
+cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd backend && cargo run                                   # serves :8080, runs migrations first
+cd backend && cargo run -- create-admin --username <name> # prompts for password
+cd frontend && npm install && npm run dev                 # :5173, proxies /api to :8080
+cd frontend && npm run build                              # tsc --noEmit + vite build
 ```
+Until `build-essential` and `libatomic1` are installed in WSL, run cargo in the `ares-rust-dev`
+container and npm in `node:lts` (see README).

@@ -486,16 +486,16 @@ Phase 7 --- Verification and evaluation
 - Document limitations and reproducible results.
 13. MVP acceptance criteria
 The first usable milestone should be small and demonstrable.
-- [ ] ARES backend starts successfully.
-- [ ] PostgreSQL connection and migrations work.
-- [ ] Redis connection works.
-- [ ] User authentication and role checks work.
-- [ ] Enterprise SOC frontend loads.
+- [x] ARES backend starts successfully.
+- [x] PostgreSQL connection and migrations work.
+- [x] Redis connection works.
+- [x] User authentication and role checks work.
+- [x] Enterprise SOC frontend loads.
 - [ ] Wazuh integration can be configured.
 - [ ] At least one Wazuh alert is ingested and normalized.
 - [ ] An incident can be created and viewed.
 - [ ] Incident timeline records source events.
-- [ ] Audit log records analyst actions.
+- [x] Audit log records analyst actions.
 - [ ] No real response action executes without policy checks and
   approval.
 Portfolio demonstration scenario
