@@ -1,7 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import { Layout } from './Layout'
-import { ALL_ITEMS } from './nav'
+import { ALL_ITEMS, BUILT } from './nav'
 import { Login } from './pages/Login'
 import { AuditLogs } from './pages/AuditLogs'
 import { Overview } from './pages/Overview'
@@ -10,8 +10,8 @@ import { Users } from './pages/Users'
 import { Incidents } from './pages/Incidents'
 import { IncidentDetail } from './pages/IncidentDetail'
 import { LiveMonitoring } from './pages/LiveMonitoring'
+import { Integrations } from './pages/Integrations'
 
-const BUILT = ['/', '/audit', '/users', '/incidents', '/live']
 
 function Protected() {
   const { user, loading } = useAuth()
@@ -32,6 +32,7 @@ export function App() {
             <Route path="/incidents" element={<Incidents />} />
             <Route path="/incidents/:id" element={<IncidentDetail />} />
             <Route path="/live" element={<LiveMonitoring />} />
+            <Route path="/integrations" element={<Integrations />} />
             {ALL_ITEMS
               .filter((i) => !BUILT.includes(i.path))
               .map((i) => (

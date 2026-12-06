@@ -491,7 +491,7 @@ The first usable milestone should be small and demonstrable.
 - [x] Redis connection works.
 - [x] User authentication and role checks work.
 - [x] Enterprise SOC frontend loads.
-- [ ] Wazuh integration can be configured.
+- [x] Wazuh integration can be configured.
 - [ ] At least one Wazuh alert is ingested and normalized.
 - [x] An incident can be created and viewed.
 - [x] Incident timeline records source events.

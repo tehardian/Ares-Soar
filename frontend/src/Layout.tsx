@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut, Shield } from 'lucide-react'
 import { useAuth } from './auth'
-import { ALL_ITEMS, CURRENT_PHASE, NAV } from './nav'
+import { ALL_ITEMS, BUILT, NAV } from './nav'
 import { Badge, Button, StatusDot } from './ui'
 
 type Ready = { ok: boolean | null; detail: string }
@@ -59,7 +59,7 @@ export function Layout() {
                   >
                     <i.icon className="size-4 shrink-0" aria-hidden />
                     <span className="flex-1 truncate">{i.label}</span>
-                    {i.phase > CURRENT_PHASE && <span className="text-[10px] text-muted/60">P{i.phase}</span>}
+                    {!BUILT.includes(i.path) && <span className="text-[10px] text-muted/60">P{i.phase}</span>}
                   </NavLink>
                 ))}
               </div>
