@@ -1,0 +1,24 @@
+export type Role = 'admin' | 'analyst' | 'read_only'
+export type Me = { id: string; username: string; role: Role }
+
+export class ApiError extends Error {
+  constructor(public status: number, public error: string, message: string) {
+    super(message)
+  }
+}
+
+/** Same-origin fetch. A 401 outside /api/auth/me sends the user to /login. */
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (init.body !== undefined) headers.set('Content-Type', 'application/json')
+  const res = await fetch(path, { ...init, headers, credentials: 'same-origin' })
+  if (res.status === 401 && path !== '/api/auth/me' && path !== '/api/auth/login') {
+    window.location.assign('/login')
+  }
+  const text = await res.text()
+  const body = text ? JSON.parse(text) : null
+  if (!res.ok) {
+    throw new ApiError(res.status, body?.error ?? 'error', body?.message ?? res.statusText)
+  }
+  return body as T
+}
