@@ -28,7 +28,11 @@ pub fn test_config() -> Config {
 }
 
 pub async fn test_state() -> AppState {
-    AppState::connect(Arc::new(test_config()))
+    let config = test_config();
+    ares_backend::db::migrate(&config.migration_database_url)
+        .await
+        .expect("migrate test db");
+    AppState::connect(Arc::new(config))
         .await
         .expect("connect test services")
 }

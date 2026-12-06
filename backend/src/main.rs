@@ -23,6 +23,7 @@ async fn main() {
 async fn run() -> anyhow::Result<()> {
     let config = Arc::new(Config::from_env()?);
     let addr = SocketAddr::new(config.host, config.port);
+    ares_backend::db::migrate(&config.migration_database_url).await?;
     let state = AppState::connect(config).await?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, "ares-backend listening");

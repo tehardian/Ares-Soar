@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -12,6 +13,7 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::config::Config;
+use crate::error::AppError;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -40,6 +42,7 @@ impl AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/ready", get(ready))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(15),
@@ -51,4 +54,16 @@ pub fn router(state: AppState) -> Router {
 
 async fn health() -> Json<Value> {
     Json(json!({ "status": "ok" }))
+}
+
+async fn ready(State(st): State<AppState>) -> Result<Json<Value>, AppError> {
+    sqlx::query("SELECT 1")
+        .execute(&st.db)
+        .await
+        .map_err(|_| AppError::Unavailable("postgres"))?;
+    redis::cmd("PING")
+        .query_async::<String>(&mut st.redis.clone())
+        .await
+        .map_err(|_| AppError::Unavailable("redis"))?;
+    Ok(Json(json!({ "status": "ready" })))
 }
