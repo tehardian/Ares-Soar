@@ -4,6 +4,7 @@ import { ArrowLeft, History, ListTree, MessageSquare, Siren } from 'lucide-react
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { IncidentAnalysis } from './IncidentAnalysis'
+import { IncidentResponse } from './Response'
 import { Badge, Button, Card, EmptyState, field, table } from '../ui'
 import {
   NEXT_STATUS, SEVERITIES, SEV_TONE, STATUS_TONE, incNo, when,
@@ -18,6 +19,7 @@ function describe(t: TimelineEntry) {
     case 'created': return 'created the incident'
     case 'comment': return 'commented'
     case 'enriched': return 'ran threat-intel enrichment'
+    case 'response': return 'response action'
     case 'event_linked': return `linked event ${String(d.event_id).slice(0, 8)}`
     case 'assigned': return d.new ? 'changed the assignee' : 'unassigned the incident'
     default: return `${t.kind.replace('_changed', '')}: ${d.old ?? '—'} → ${d.new ?? '—'}`
@@ -115,6 +117,13 @@ export function IncidentDetail() {
             )}
           </Card>
           <IncidentAnalysis id={inc.id} canWrite={canWrite} version={d.timeline.length} onChanged={load} />
+          <IncidentResponse
+            id={inc.id}
+            ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]}
+            canWrite={canWrite}
+            version={d.timeline.length}
+            onChanged={load}
+          />
           <Card title="Timeline" icon={History}>
             <ol className="space-y-3 border-l border-line pl-4">
               {d.timeline.map((t) => (

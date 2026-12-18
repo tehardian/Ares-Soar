@@ -2,7 +2,7 @@ export type Role = 'admin' | 'analyst' | 'read_only'
 export type Me = { id: string; username: string; role: Role }
 
 export class ApiError extends Error {
-  constructor(public status: number, public error: string, message: string) {
+  constructor(public status: number, public error: string, message: string, public body: unknown = null) {
     super(message)
   }
 }
@@ -18,7 +18,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const text = await res.text()
   const body = text ? JSON.parse(text) : null
   if (!res.ok) {
-    throw new ApiError(res.status, body?.error ?? 'error', body?.message ?? res.statusText)
+    throw new ApiError(res.status, body?.error ?? 'error', body?.message ?? res.statusText, body)
   }
   return body as T
 }

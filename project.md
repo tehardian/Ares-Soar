@@ -496,7 +496,7 @@ The first usable milestone should be small and demonstrable.
 - [x] An incident can be created and viewed.
 - [x] Incident timeline records source events.
 - [x] Audit log records analyst actions.
-- [ ] No real response action executes without policy checks and
+- [x] No real response action executes without policy checks and
   approval.
 Portfolio demonstration scenario
 1. Generate a controlled security event in the local lab.
