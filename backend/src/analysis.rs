@@ -252,22 +252,26 @@ struct RelatedRow {
 }
 
 /// Unlinked events within 24 h of the incident's events that share an IP, host or user.
-/// shortcut: three fixed signals and a 24 h window, tune or make configurable once real alert volume shows the noise.
+/// shortcut: three fixed signals, a 24 h window and a scan of all events; add an index-backed
+/// time filter and configurable signals once real alert volume shows cost or noise.
 async fn related(st: &AppState, id: Uuid) -> Result<Vec<Value>, AppError> {
     let rows = sqlx::query_as::<_, RelatedRow>(
         "WITH l AS (SELECT e.* FROM incident_events ie JOIN events e ON e.id = ie.event_id
                     WHERE ie.incident_id = $1)
          SELECT e.id, e.source, e.source_event_id, e.occurred_at, e.received_at, e.severity, e.category,
                 e.title, e.host, host(e.src_ip) AS src_ip, host(e.dst_ip) AS dst_ip, e.username, e.raw,
-                COALESCE(e.src_ip IN (SELECT src_ip FROM l), false) AS same_ip,
-                COALESCE(e.host IN (SELECT host FROM l), false) AS same_host,
-                COALESCE(e.username IN (SELECT username FROM l), false) AS same_user
+                n.same_ip, n.same_host, n.same_user
          FROM events e
+         -- Compare only with linked events within 24 h of this one, so a long-running incident
+         -- does not pull in everything that happened between its first and last event.
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(bool_or(l.src_ip = e.src_ip), false) AS same_ip,
+                    COALESCE(bool_or(l.host = e.host), false) AS same_host,
+                    COALESCE(bool_or(l.username = e.username), false) AS same_user
+             FROM l WHERE abs(extract(epoch FROM l.occurred_at - e.occurred_at)) <= 86400
+         ) n
          WHERE e.id NOT IN (SELECT id FROM l)
-           AND e.occurred_at BETWEEN (SELECT min(occurred_at) FROM l) - interval '24 hours'
-                                 AND (SELECT max(occurred_at) FROM l) + interval '24 hours'
-           AND (e.src_ip IN (SELECT src_ip FROM l) OR e.host IN (SELECT host FROM l)
-                OR e.username IN (SELECT username FROM l))
+           AND (n.same_ip OR n.same_host OR n.same_user)
          ORDER BY e.occurred_at DESC LIMIT 50",
     )
     .bind(id)

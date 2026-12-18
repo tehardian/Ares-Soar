@@ -192,7 +192,10 @@ async fn incident_analysis_explains_risk_attack_and_related() {
     let e2 = event(&app, &c, ev(&host, Some(&bad), "2026-12-07T01:05:00Z")).await;
     let near = event(&app, &c, ev(&host, None, "2026-12-07T06:00:00Z")).await;
     let far = event(&app, &c, ev(&host, None, "2026-12-11T06:00:00Z")).await;
-    let body = json!({ "title": "x", "severity": "high", "confidence": 70, "event_ids": [e1, e2] });
+    // A linked event days later must not widen the window over the gap in between (where `far` sits).
+    let e3 = event(&app, &c, ev(&host, None, "2026-12-14T01:00:00Z")).await;
+    let body =
+        json!({ "title": "x", "severity": "high", "confidence": 70, "event_ids": [e1, e2, e3] });
     let (_, _, inc) = send(
         &app,
         json_req("POST", "/api/incidents", Some(&c), &body.to_string()),
@@ -222,10 +225,10 @@ async fn incident_analysis_explains_risk_attack_and_related() {
 
     let (s, _, a) = send(&app, get_with(&format!("/api/incidents/{id}/analysis"), &c)).await;
     assert_eq!(s, StatusCode::OK, "{a}");
-    // high 50 + confidence 70 → +4 + malicious intel 20 + one technique 5 + one extra event 2 = 81.
+    // high 50 + confidence 70 → +4 + malicious intel 20 + one technique 5 + two extra events 4 = 83.
     assert_eq!(
         (a["risk"]["score"].as_i64(), a["risk"]["level"].as_str()),
-        (Some(81), Some("critical")),
+        (Some(83), Some("critical")),
         "{a}"
     );
     let factors = a["risk"]["factors"].as_array().unwrap();
