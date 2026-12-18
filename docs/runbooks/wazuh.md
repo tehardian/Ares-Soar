@@ -18,7 +18,7 @@ Add this block inside `<ossec_config>` in `/var/ossec/etc/ossec.conf`:
 ```xml
 <integration>
   <name>custom-ares</name>
-  <hook_url>http://127.0.0.1:8080/api/integrations/wazuh/alerts</hook_url>
+  <hook_url>http://127.0.0.1:18080/api/integrations/wazuh/alerts</hook_url>
   <api_key>PASTE_WAZUH_WEBHOOK_TOKEN</api_key>
   <level>7</level>
   <alert_format>json</alert_format>
@@ -26,7 +26,7 @@ Add this block inside `<ossec_config>` in `/var/ossec/etc/ossec.conf`:
 ```
 
 Notes on the block:
-- **`hook_url`:** WSL2 distros share one network, so `127.0.0.1:8080` reaches the ARES backend. Use the backend's real address if Wazuh runs elsewhere, and use HTTPS once traffic leaves the local machine.
+- **`hook_url`:** WSL2 distros share one network, so `127.0.0.1:18080` reaches the ARES backend. Use the backend's real address if Wazuh runs elsewhere, and use HTTPS once traffic leaves the local machine.
 - **`level`:** only alerts at or above this level are sent. Level 7 skips routine noise. Lower it to see more.
 
 Then restart the manager and make sure the token is not world-readable:
@@ -38,7 +38,7 @@ systemctl restart wazuh-manager   # or: /var/ossec/bin/wazuh-control restart
 ## 3. Check it
 - **Forwarder alone.** Use any alert JSON, for example `backend/tests/fixtures/wazuh_sshd_bruteforce.json` with a new `id`:
   ```
-  /var/ossec/integrations/custom-ares alert.json "$TOKEN" http://127.0.0.1:8080/api/integrations/wazuh/alerts; echo $?
+  /var/ossec/integrations/custom-ares alert.json "$TOKEN" http://127.0.0.1:18080/api/integrations/wazuh/alerts; echo $?
   ```
   `0` means ARES stored it.
 - **Real alert.** On a monitored lab host, fail an SSH login several times against **your own** machine. The alert appears in Live Monitoring within seconds.

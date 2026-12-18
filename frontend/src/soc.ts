@@ -78,3 +78,23 @@ export const INTEGRATION_LABEL: Record<string, string> = {
   wazuh: 'Wazuh', shuffle: 'Shuffle', thehive: 'TheHive', cortex: 'Cortex',
   virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB',
 }
+
+export type IntelResult = {
+  provider: 'virustotal' | 'otx' | 'abuseipdb'
+  status: 'ok' | 'error' | 'rate_limited' | 'not_configured'
+  verdict: 'malicious' | 'suspicious' | 'harmless' | 'unknown' | null
+  score: number | null
+  summary: Record<string, unknown>
+  error: string | null
+  looked_up_at: string | null
+  cached: boolean
+}
+
+export type Analysis = {
+  risk: { score: number; level: Severity; factors: { factor: string; points: number; reason: string; available: boolean }[] }
+  attack: { techniques: { id: string; name: string; events: number }[]; tactics: string[] }
+  indicators: { ip: string; results: IntelResult[] }[]
+  related: { event: EventRow; reasons: string[] }[]
+}
+
+export const VERDICT_TONE: Record<string, Tone> = { malicious: 'red', suspicious: 'amber', harmless: 'green', unknown: 'grey' }

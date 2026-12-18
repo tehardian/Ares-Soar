@@ -19,7 +19,7 @@ docker compose -f deployment/docker-compose.yml up -d
 
 cd backend
 cargo run -- create-admin --username <you>   # once; prompts for a 12+ char password
-cargo run                                    # http://127.0.0.1:8080 (migrates on start)
+cargo run                                    # http://127.0.0.1:18080 (migrates on start)
 
 cd ../frontend
 npm install
