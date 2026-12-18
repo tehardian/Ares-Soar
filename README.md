@@ -3,9 +3,19 @@
 Adaptive Response & Evidence-driven Security: an independent, local-lab SOAR portfolio project.
 Plan and scope: [project.md](project.md).
 
-**Phase 1 (foundation):** Rust/Axum API with server-side sessions, three roles (`admin`, `analyst`,
-`read_only`), an append-only audit log, PostgreSQL and Redis, plus a React SOC shell.
-No integrations, incidents or response actions yet.
+## What works today
+| Phase | Feature |
+|---|---|
+| 1 Foundation | Rust/Axum API with server-side sessions, roles `admin` / `analyst` / `read_only`, an append-only audit log, PostgreSQL + Redis, and the React SOC shell |
+| 2 Core SOC | Normalized events, the incident lifecycle and timeline, comments, assignment, and the integration status page |
+| 3 Wazuh | Push ingestion through the `custom-ares` forwarder (see [docs/runbooks/wazuh.md](docs/runbooks/wazuh.md)) |
+| 4 Intelligence | IP enrichment (VirusTotal, OTX, AbuseIPDB), ATT&CK mapping, explainable risk, and related events |
+| 5 Response | Dry-run `block-ip` playbook: policy check, target allowlist, approval by a second admin, verification, and rollback |
+| Settings | Admins configure threat-intel keys on the Integrations page; keys are encrypted with `ENCRYPTION_KEY` and override `.env` |
+
+Specs for each phase are in [docs/superpowers/specs](docs/superpowers/specs). No response action
+touches a real system yet. Planned next: evidence and AI summaries (Phase 6), then measured
+verification and recovery (Phase 7).
 
 ## Prerequisites (WSL2 Ubuntu 24.04)
 - Docker Engine with compose v2 (the distro's own engine, not Docker Desktop).
@@ -14,7 +24,8 @@ No integrations, incidents or response actions yet.
 
 ## Run locally (from `/mnt/d/ares` in WSL)
 ```sh
-cp .env.example .env        # fill passwords and the CHANGE_ME parts of the URLs
+cp .env.example .env        # fill passwords, the CHANGE_ME parts of the URLs, and
+                            # ENCRYPTION_KEY (openssl rand -base64 32) to store API keys in ARES
 docker compose -f deployment/docker-compose.yml up -d
 
 cd backend
