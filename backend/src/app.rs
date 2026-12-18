@@ -20,6 +20,8 @@ pub struct AppState {
     pub config: Arc<Config>,
     pub db: PgPool,
     pub redis: redis::aio::ConnectionManager,
+    /// Outbound HTTP for integrations; 10 s cap per call.
+    pub http: reqwest::Client,
 }
 
 impl AppState {
@@ -35,7 +37,16 @@ impl AppState {
             .get_connection_manager()
             .await
             .map_err(|e| anyhow::anyhow!("redis unreachable: {e}"))?;
-        Ok(AppState { config, db, redis })
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .user_agent("ares-soar")
+            .build()?;
+        Ok(AppState {
+            config,
+            db,
+            redis,
+            http,
+        })
     }
 }
 
@@ -49,6 +60,8 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::events::router())
         .merge(crate::incidents::router())
         .merge(crate::wazuh::router())
+        .merge(crate::intel::router())
+        .merge(crate::analysis::router())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(15),

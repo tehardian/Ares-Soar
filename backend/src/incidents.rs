@@ -53,14 +53,14 @@ macro_rules! incident_select {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct IncidentOut {
+pub(crate) struct IncidentOut {
     id: Uuid,
     number: i64,
     title: String,
     description: String,
-    severity: String,
+    pub(crate) severity: String,
     status: String,
-    confidence: Option<i16>,
+    pub(crate) confidence: Option<i16>,
     assignee_id: Option<Uuid>,
     assignee_username: Option<String>,
     created_by: Uuid,
@@ -81,7 +81,7 @@ struct TimelineOut {
     data: Value,
 }
 
-async fn fetch(db: &mut PgConnection, id: Uuid) -> Result<IncidentOut, AppError> {
+pub(crate) async fn fetch(db: &mut PgConnection, id: Uuid) -> Result<IncidentOut, AppError> {
     sqlx::query_as::<_, IncidentOut>(concat!(incident_select!(), "WHERE i.id = $1"))
         .bind(id)
         .fetch_optional(db)
@@ -90,7 +90,7 @@ async fn fetch(db: &mut PgConnection, id: Uuid) -> Result<IncidentOut, AppError>
         .ok_or(AppError::NotFound)
 }
 
-async fn timeline(
+pub(crate) async fn timeline(
     db: &mut PgConnection,
     incident: Uuid,
     caller: &AuthUser,
@@ -114,7 +114,7 @@ async fn timeline(
     Ok(())
 }
 
-async fn log(
+pub(crate) async fn log(
     db: &mut PgConnection,
     caller: &AuthUser,
     ip: IpAddr,
@@ -139,7 +139,10 @@ async fn log(
 }
 
 /// Locks the incident row for the rest of the transaction; a closed incident takes no changes.
-async fn lock_open(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<Current, AppError> {
+pub(crate) async fn lock_open(
+    tx: &mut Transaction<'_, Postgres>,
+    id: Uuid,
+) -> Result<Current, AppError> {
     let cur = sqlx::query_as::<_, Current>(
         "SELECT status, severity, confidence, assignee_id, title FROM incidents WHERE id = $1 FOR UPDATE",
     )
@@ -155,7 +158,7 @@ async fn lock_open(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<Curre
 }
 
 #[derive(sqlx::FromRow)]
-struct Current {
+pub(crate) struct Current {
     status: String,
     severity: String,
     confidence: Option<i16>,

@@ -24,6 +24,17 @@ pub fn test_config() -> Config {
     }
     m.insert("APP_ENV".into(), "test".into());
     m.insert("WAZUH_WEBHOOK_TOKEN".into(), WAZUH_TOKEN.into());
+    let intel = intel_mock();
+    for (k, v) in [
+        ("VIRUSTOTAL_API_KEY", "k-vt".to_string()),
+        ("OTX_API_KEY", "k-otx".to_string()),
+        ("ABUSEIPDB_API_KEY", "k-abuse".to_string()),
+        ("VIRUSTOTAL_BASE_URL", format!("http://{intel}/vt")),
+        ("OTX_BASE_URL", format!("http://{intel}/otx")),
+        ("ABUSEIPDB_BASE_URL", format!("http://{intel}/abuse")),
+    ] {
+        m.insert(k.into(), v);
+    }
     m.insert("TRUSTED_PROXIES".into(), "127.0.0.1".into());
     Config::from_map(&m).expect("test config")
 }
@@ -164,4 +175,97 @@ pub async fn fake_redis(silent: std::sync::Arc<std::sync::atomic::AtomicBool>) -
         }
     });
     format!("redis://{addr}/0")
+}
+
+/// Hits per "provider:ip" on the fake threat-intel server.
+pub static INTEL_HITS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn intel_hits(provider: &str, ip: &str) -> usize {
+    let key = format!("{provider}:{ip}");
+    INTEL_HITS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|k| **k == key)
+        .count()
+}
+
+/// A fake VirusTotal / OTX / AbuseIPDB on its own thread (outlives each test's runtime).
+/// IPs ending in .66 are bad, .9 make AbuseIPDB rate-limit and VirusTotal fail, others are clean.
+pub fn intel_mock() -> std::net::SocketAddr {
+    use axum::extract::{Path, Query};
+    use axum::http::HeaderMap;
+    use axum::response::IntoResponse;
+    use serde_json::json;
+    static ADDR: std::sync::OnceLock<std::net::SocketAddr> = std::sync::OnceLock::new();
+    fn key_ok(h: &HeaderMap, name: &str, want: &str) -> bool {
+        h.get(name).and_then(|v| v.to_str().ok()) == Some(want)
+    }
+    fn hit(p: &str, ip: &str) {
+        INTEL_HITS.lock().unwrap().push(format!("{p}:{ip}"));
+    }
+    async fn abuse(
+        h: HeaderMap,
+        Query(q): Query<HashMap<String, String>>,
+    ) -> axum::response::Response {
+        let ip = q.get("ipAddress").cloned().unwrap_or_default();
+        hit("abuseipdb", &ip);
+        if !key_ok(&h, "Key", "k-abuse") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        match ip.rsplit('.').next() {
+            Some("9") => StatusCode::TOO_MANY_REQUESTS.into_response(),
+            Some("66") => axum::Json(json!({"data": {"abuseConfidenceScore": 90, "totalReports": 12, "countryCode": "NL", "isp": "Bad ISP"}})).into_response(),
+            _ => axum::Json(json!({"data": {"abuseConfidenceScore": 0, "totalReports": 0, "countryCode": "US", "isp": "Clean ISP"}})).into_response(),
+        }
+    }
+    async fn vt(h: HeaderMap, Path(ip): Path<String>) -> axum::response::Response {
+        hit("virustotal", &ip);
+        if !key_ok(&h, "x-apikey", "k-vt") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let stats = match ip.rsplit('.').next() {
+            Some("9") => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            Some("66") => {
+                json!({"malicious": 5, "suspicious": 1, "harmless": 60, "undetected": 24})
+            }
+            _ => json!({"malicious": 0, "suspicious": 0, "harmless": 70, "undetected": 20}),
+        };
+        axum::Json(json!({"data": {"attributes": {"last_analysis_stats": stats, "country": "NL", "as_owner": "AS-X", "reputation": -5}}})).into_response()
+    }
+    async fn otx(h: HeaderMap, Path(ip): Path<String>) -> axum::response::Response {
+        hit("otx", &ip);
+        if !key_ok(&h, "X-OTX-API-KEY", "k-otx") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let n = if ip.ends_with(".66") { 3 } else { 0 };
+        axum::Json(json!({"pulse_info": {"count": n}, "country_name": "Netherlands", "asn": "AS1"}))
+            .into_response()
+    }
+    *ADDR.get_or_init(|| {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.set_nonblocking(true).unwrap();
+        let addr = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Runtime::new().unwrap();
+            rt.block_on(async move {
+                let app = axum::Router::new()
+                    .route("/abuse/api/v2/check", axum::routing::get(abuse))
+                    .route("/vt/api/v3/ip_addresses/{ip}", axum::routing::get(vt))
+                    .route(
+                        "/otx/api/v1/indicators/IPv4/{ip}/general",
+                        axum::routing::get(otx),
+                    );
+                let l = tokio::net::TcpListener::from_std(l).unwrap();
+                axum::serve(l, app).await.unwrap();
+            });
+        });
+        addr
+    })
+}
+
+/// A random public-looking IPv4 ending in `last` (never sent anywhere but the mock).
+pub fn public_ip(last: u8) -> String {
+    let b = uuid::Uuid::new_v4().into_bytes();
+    format!("45.{}.{}.{last}", b[0], b[1])
 }

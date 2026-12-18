@@ -52,7 +52,7 @@ async fn audit_view_is_audited() {
 }
 
 #[tokio::test]
-async fn only_wazuh_configured_in_test() {
+async fn integration_status_follows_test_config() {
     let (app, st) = common::test_app().await;
     let (_, _, c) = session_for(&app, &st, "read_only").await;
     let (s, _, b) = send(&app, get_with("/api/integrations", &c)).await;
@@ -60,7 +60,8 @@ async fn only_wazuh_configured_in_test() {
     let list = b.as_array().unwrap();
     assert_eq!(list.len(), 7);
     for i in list {
-        let want = if i["name"] == "wazuh" {
+        let on = ["wazuh", "virustotal", "otx", "abuseipdb"];
+        let want = if on.iter().any(|n| i["name"] == *n) {
             "configured"
         } else {
             "not_configured"

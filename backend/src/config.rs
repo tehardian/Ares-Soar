@@ -50,6 +50,15 @@ pub struct Config {
     pub integrations: Vec<IntegrationConfig>,
     /// Bearer token Wazuh sends with each alert; None = not configured.
     pub wazuh_webhook_token: Option<Secret>,
+    /// Threat-intel providers; a provider without a key is not configured.
+    pub intel: Vec<IntelProvider>,
+}
+
+#[derive(Debug, Clone)]
+pub struct IntelProvider {
+    pub name: &'static str,
+    pub key: Option<Secret>,
+    pub base_url: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -116,6 +125,22 @@ impl Config {
             })
             .collect();
 
+        let intel = [
+            ("virustotal", "VIRUSTOTAL", "https://www.virustotal.com"),
+            ("otx", "OTX", "https://otx.alienvault.com"),
+            ("abuseipdb", "ABUSEIPDB", "https://api.abuseipdb.com"),
+        ]
+        .into_iter()
+        .map(|(name, env, default)| IntelProvider {
+            name,
+            key: get(&format!("{env}_API_KEY")).map(|k| Secret(k.to_string())),
+            base_url: get(&format!("{env}_BASE_URL"))
+                .unwrap_or(default)
+                .trim_end_matches('/')
+                .to_string(),
+        })
+        .collect();
+
         Ok(Config {
             app_env,
             host: parse(req("APP_HOST")?, "APP_HOST")?,
@@ -127,6 +152,7 @@ impl Config {
             redis_url: Secret(req("REDIS_URL")?.to_string()),
             integrations,
             wazuh_webhook_token,
+            intel,
         })
     }
 }

@@ -1,3 +1,4 @@
+pub mod analysis;
 pub mod app;
 pub mod audit;
 pub mod audit_routes;
@@ -9,5 +10,6 @@ pub mod db;
 pub mod error;
 pub mod events;
 pub mod incidents;
+pub mod intel;
 pub mod users;
 pub mod wazuh;
