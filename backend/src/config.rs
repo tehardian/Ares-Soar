@@ -52,6 +52,8 @@ pub struct Config {
     pub wazuh_webhook_token: Option<Secret>,
     /// Threat-intel providers; a provider without a key is not configured.
     pub intel: Vec<IntelProvider>,
+    /// base64 of 32 bytes; encrypts API keys stored in ARES. None = keys only from .env.
+    pub encryption_key: Option<Secret>,
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +61,8 @@ pub struct IntelProvider {
     pub name: &'static str,
     pub key: Option<Secret>,
     pub base_url: String,
+    /// False when an admin switched the provider off in ARES; it is then never called.
+    pub enabled: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -138,8 +142,25 @@ impl Config {
                 .unwrap_or(default)
                 .trim_end_matches('/')
                 .to_string(),
+            enabled: true,
         })
         .collect();
+
+        let encryption_key = match get("ENCRYPTION_KEY") {
+            None => None,
+            Some(k) => {
+                use base64::Engine;
+                match base64::engine::general_purpose::STANDARD.decode(k) {
+                    Ok(b) if b.len() == 32 => Some(Secret(k.to_string())),
+                    _ => {
+                        return Err(ConfigError(
+                            "ENCRYPTION_KEY must be base64 of 32 bytes (openssl rand -base64 32)"
+                                .into(),
+                        ));
+                    }
+                }
+            }
+        };
 
         Ok(Config {
             app_env,
@@ -153,6 +174,7 @@ impl Config {
             integrations,
             wazuh_webhook_token,
             intel,
+            encryption_key,
         })
     }
 }
@@ -221,6 +243,19 @@ mod tests {
         m.insert("TRUSTED_PROXIES".into(), "127.0.0.1, ::1".into());
         let c = Config::from_map(&m).unwrap();
         assert_eq!(c.trusted_proxies.len(), 2);
+    }
+
+    #[test]
+    fn encryption_key_must_be_32_bytes() {
+        let mut m = required();
+        assert!(Config::from_map(&m).unwrap().encryption_key.is_none());
+        m.insert("ENCRYPTION_KEY".into(), "c2hvcnQ=".into());
+        assert!(Config::from_map(&m).is_err());
+        m.insert(
+            "ENCRYPTION_KEY".into(),
+            "YXJlcy10ZXN0LWVuY3J5cHRpb24ta2V5LTMyYnl0ZXM=".into(),
+        );
+        assert!(Config::from_map(&m).unwrap().encryption_key.is_some());
     }
 
     #[test]

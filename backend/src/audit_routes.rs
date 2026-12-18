@@ -89,15 +89,19 @@ async fn integrations(
             .fetch_all(&st.db)
             .await
             .map_err(|e| AppError::Internal(e.into()))?;
+    // CTI providers follow the settings edited in ARES, not just .env.
+    let cti = crate::settings::providers(&st).await?;
     let list: Vec<Value> = st
         .config
         .integrations
         .iter()
         .map(|i| {
-            let status = if i.configured {
-                "configured"
-            } else {
-                "not_configured"
+            let status = match cti.iter().find(|p| p.name == i.name) {
+                Some(p) if !p.enabled => "disabled",
+                Some(p) if p.key.is_some() => "configured",
+                Some(_) => "not_configured",
+                None if i.configured => "configured",
+                None => "not_configured",
             };
             let at = last.iter().find(|(s, _)| s == i.name).map(|(_, t)| t);
             json!({ "name": i.name, "status": status, "last_event_at": at })

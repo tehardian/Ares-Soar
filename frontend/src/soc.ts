@@ -72,7 +72,7 @@ export function qs(params: Record<string, string | null | undefined>) {
   return s ? `?${s}` : ''
 }
 
-export type Integration = { name: string; status: 'configured' | 'not_configured'; last_event_at: string | null }
+export type Integration = { name: string; status: 'configured' | 'not_configured' | 'disabled'; last_event_at: string | null }
 
 export const INTEGRATION_LABEL: Record<string, string> = {
   wazuh: 'Wazuh', shuffle: 'Shuffle', thehive: 'TheHive', cortex: 'Cortex',
@@ -81,7 +81,7 @@ export const INTEGRATION_LABEL: Record<string, string> = {
 
 export type IntelResult = {
   provider: 'virustotal' | 'otx' | 'abuseipdb'
-  status: 'ok' | 'error' | 'rate_limited' | 'not_configured'
+  status: 'ok' | 'error' | 'rate_limited' | 'not_configured' | 'disabled'
   verdict: 'malicious' | 'suspicious' | 'harmless' | 'unknown' | null
   score: number | null
   summary: Record<string, unknown>

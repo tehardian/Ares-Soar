@@ -5,7 +5,7 @@ import { useAuth } from '../auth'
 import { Badge, Button, Card, EmptyState, PageHeader, field, table } from '../ui'
 import { INTEGRATION_LABEL, VERDICT_TONE, when, type IntelResult } from '../soc'
 
-const STATUS_TEXT: Record<string, string> = { rate_limited: 'rate limited', not_configured: 'not configured', error: 'error' }
+const STATUS_TEXT: Record<string, string> = { rate_limited: 'rate limited', not_configured: 'not configured', disabled: 'disabled', error: 'error' }
 
 /** A provider's answer: verdict + score when it answered, otherwise why it didn't. */
 export function Verdict({ r }: { r: Pick<IntelResult, 'status' | 'verdict' | 'score' | 'error'> }) {

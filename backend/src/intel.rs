@@ -224,10 +224,14 @@ async fn one(
     p: IntelProvider,
     ip: IpAddr,
 ) -> Result<IntelResult, AppError> {
-    let Some(key) = p.key.as_ref() else {
+    if !p.enabled || p.key.is_none() {
         return Ok(IntelResult {
             provider: p.name,
-            status: "not_configured",
+            status: if p.enabled {
+                "not_configured"
+            } else {
+                "disabled"
+            },
             verdict: None,
             score: None,
             summary: json!({}),
@@ -250,7 +254,21 @@ async fn one(
     if let Some(r) = cached {
         return Ok(from_row(p.name, r, true));
     }
-    let (status, verdict, score, summary, error) = match ask(&http, &p, key.expose(), ip).await {
+    fresh(&db, &http, &p, ip).await
+}
+
+/// Asks the provider now (no cache) and records the answer. `p` must have a key.
+pub(crate) async fn fresh(
+    db: &PgPool,
+    http: &reqwest::Client,
+    p: &IntelProvider,
+    ip: IpAddr,
+) -> Result<IntelResult, AppError> {
+    let key = p
+        .key
+        .as_ref()
+        .ok_or_else(|| AppError::BadRequest(format!("{} has no API key", p.name)))?;
+    let (status, verdict, score, summary, error) = match ask(http, p, key.expose(), ip).await {
         Answer::Ok {
             verdict,
             score,
@@ -271,7 +289,7 @@ async fn one(
     .bind(score)
     .bind(summary)
     .bind(error)
-    .fetch_one(&db)
+    .fetch_one(db)
     .await
     .map_err(db_err)?;
     Ok(from_row(p.name, r, false))
@@ -280,7 +298,7 @@ async fn one(
 /// Asks every provider about one public IP, concurrently. The caller checks `is_public` first.
 pub async fn lookup_ip(st: &AppState, ip: IpAddr) -> Result<Vec<IntelResult>, AppError> {
     let mut set = tokio::task::JoinSet::new();
-    for p in st.config.intel.iter().cloned() {
+    for p in crate::settings::providers(st).await? {
         set.spawn(one(st.db.clone(), st.http.clone(), p, ip));
     }
     let mut out = Vec::new();

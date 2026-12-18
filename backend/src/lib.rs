@@ -12,5 +12,6 @@ pub mod events;
 pub mod incidents;
 pub mod intel;
 pub mod response;
+pub mod settings;
 pub mod users;
 pub mod wazuh;

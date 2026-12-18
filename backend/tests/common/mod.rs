@@ -36,6 +36,11 @@ pub fn test_config() -> Config {
         m.insert(k.into(), v);
     }
     m.insert("TRUSTED_PROXIES".into(), "127.0.0.1".into());
+    // base64 of 32 bytes "ares-test-encryption-key-32bytes".
+    m.insert(
+        "ENCRYPTION_KEY".into(),
+        "YXJlcy10ZXN0LWVuY3J5cHRpb24ta2V5LTMyYnl0ZXM=".into(),
+    );
     Config::from_map(&m).expect("test config")
 }
 
