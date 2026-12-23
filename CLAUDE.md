@@ -19,7 +19,7 @@ Tests use the `ares_test` database and Redis db 1 (`TEST_*` vars in `.env`).
 
 ## Commands (from /mnt/d/ares in WSL)
 ```
-docker compose -f deployment/docker-compose.yml up -d
+docker compose up -d postgres redis                      # whole stack in Docker: README "Everything in Docker"
 cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd backend && cargo run                                   # serves :18080, runs migrations first
 cd backend && cargo run -- create-admin --username <name> # prompts for password

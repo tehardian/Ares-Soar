@@ -26,7 +26,7 @@ verification and recovery (Phase 7).
 ```sh
 cp .env.example .env        # fill passwords, the CHANGE_ME parts of the URLs, and
                             # ENCRYPTION_KEY (openssl rand -base64 32) to store API keys in ARES
-docker compose -f deployment/docker-compose.yml up -d
+docker compose up -d postgres redis
 
 cd backend
 cargo run -- create-admin --username <you>   # once; prompts for a 12+ char password
@@ -50,12 +50,13 @@ cd frontend && npm run build
 Integration tests use the `ares_test` database and Redis db 1 from the `TEST_*` variables in `.env`.
 
 ## Everything in Docker
-Postgres, Redis, the backend (`cargo run`) and the Vite dev server, from the repository root in WSL:
+Postgres, Redis, the backend (`cargo run`) and the Vite dev server, from the repository root in WSL
+(the root `compose.yaml` includes `deployment/docker-compose.yml`):
 ```sh
-docker compose -f deployment/docker-compose.yml up -d --build      # UI: http://localhost:5173
-docker compose -f deployment/docker-compose.yml run --rm backend cargo run -- create-admin --username <you>   # once
-docker compose -f deployment/docker-compose.yml logs -f backend frontend
-docker compose -f deployment/docker-compose.yml down               # stop (keeps data)
+docker compose up -d --build                     # UI: http://localhost:5173
+docker compose run --rm backend cargo run -- create-admin --username <you>   # once
+docker compose logs -f backend frontend
+docker compose down                              # stop (keeps data)
 ```
 Backend and frontend use host networking, so the `127.0.0.1` URLs in `.env` work unchanged. The backend
 always listens on 18080 here, whatever `APP_PORT` says. The first start compiles the backend, which takes a few minutes.
