@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useReady } from '../Layout'
 import { Badge, Card, EmptyState, Metric, PageHeader, SeverityMark, StatusDot } from '../ui'
-import { INTEGRATION_LABEL, SEVERITIES, type Integration, type Severity } from '../soc'
+import { INTEGRATION_LABEL, SEVERITIES, dur, type Integration, type Measure, type Metrics, type Severity } from '../soc'
+
+const show = (m: Measure) => (m.value === null ? null : dur(m.value))
+const src = (label: string, m: Measure) => (m.value === null ? `${label} · ${m.reason}` : `${label} · measured over ${m.n} incident${m.n === 1 ? '' : 's'}`)
 
 const view = (to: string) => <Link to={to} className="text-xs text-action-text hover:underline">View</Link>
 
@@ -13,12 +16,14 @@ export function Overview() {
   const [error, setError] = useState('')
   const [open, setOpen] = useState<Record<Severity, number> | null>(null)
   const [events24h, setEvents24h] = useState<number | null>(null)
+  const [metrics, setMetrics] = useState<Metrics | null>(null)
 
   useEffect(() => {
     api<Integration[]>('/api/integrations').then(setIntegrations).catch((e) => setError(e.message))
     api<{ open_by_severity: Record<Severity, number> }>('/api/incidents/stats')
       .then((s) => setOpen(s.open_by_severity))
       .catch(() => setOpen(null))
+    api<Metrics>('/api/metrics').then(setMetrics).catch(() => setMetrics(null))
     api<{ last_24h: number }>('/api/events/stats')
       .then((s) => setEvents24h(s.last_24h))
       .catch(() => setEvents24h(null))
@@ -46,9 +51,12 @@ export function Overview() {
         <Card title="Events received (24h)" action={view('/live')}>
           <Metric value={events24h} source={events24h === null ? 'Unavailable · stats request failed' : 'Measured · all sources, including Wazuh'} />
         </Card>
-        {/* No fabricated numbers: this tile says when its data arrives. */}
+        {/* No fabricated numbers: each value names its sample size, or why there is none. */}
         <Card title="MTTD / MTTR">
-          <Metric value={null} source="No data yet · available after Phase 7" />
+          <div className="grid grid-cols-2 gap-4">
+            <Metric value={metrics && show(metrics.mttd_seconds)} source={metrics ? src('MTTD', metrics.mttd_seconds) : 'Unavailable'} />
+            <Metric value={metrics && show(metrics.mttr_seconds)} source={metrics ? src('MTTR', metrics.mttr_seconds) : 'Unavailable'} />
+          </div>
         </Card>
       </div>
 

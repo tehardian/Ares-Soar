@@ -76,4 +76,4 @@ export const NAV: NavGroup[] = [
 export const ALL_ITEMS = NAV.flatMap((g) => g.items)
 
 /** Paths with a real page; the rest render a placeholder and show their phase tag. */
-export const BUILT = ['/', '/live', '/incidents', '/intel', '/response', '/integrations', '/users', '/audit']
+export const BUILT = ['/', '/live', '/incidents', '/intel', '/response', '/integrations', '/users', '/audit', '/evidence']

@@ -13,6 +13,7 @@ import { LiveMonitoring } from './pages/LiveMonitoring'
 import { Integrations } from './pages/Integrations'
 import { ThreatIntel } from './pages/ThreatIntel'
 import { ResponseCenter } from './pages/Response'
+import { EvidenceRegistry } from './pages/Evidence'
 
 
 function Protected() {
@@ -37,6 +38,7 @@ export function App() {
             <Route path="/integrations" element={<Integrations />} />
             <Route path="/intel" element={<ThreatIntel />} />
             <Route path="/response" element={<ResponseCenter />} />
+            <Route path="/evidence" element={<EvidenceRegistry />} />
             {ALL_ITEMS
               .filter((i) => !BUILT.includes(i.path))
               .map((i) => (

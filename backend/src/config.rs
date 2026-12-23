@@ -54,6 +54,8 @@ pub struct Config {
     pub intel: Vec<IntelProvider>,
     /// base64 of 32 bytes; encrypts API keys stored in ARES. None = keys only from .env.
     pub encryption_key: Option<Secret>,
+    /// Claude API key for AI-assisted summaries; None = not configured, nothing is sent.
+    pub anthropic_api_key: Option<Secret>,
 }
 
 #[derive(Debug, Clone)]
@@ -112,7 +114,7 @@ impl Config {
             t => t.map(|t| Secret(t.to_string())),
         };
 
-        let groups: [(&'static str, &[&str]); 7] = [
+        let groups: [(&'static str, &[&str]); 8] = [
             ("wazuh", &["WAZUH_WEBHOOK_TOKEN"]),
             ("shuffle", &["SHUFFLE_BASE_URL"]),
             ("thehive", &["THEHIVE_BASE_URL"]),
@@ -120,6 +122,7 @@ impl Config {
             ("virustotal", &["VIRUSTOTAL_API_KEY"]),
             ("otx", &["OTX_API_KEY"]),
             ("abuseipdb", &["ABUSEIPDB_API_KEY"]),
+            ("anthropic", &["ANTHROPIC_API_KEY"]),
         ];
         let integrations = groups
             .iter()
@@ -175,6 +178,7 @@ impl Config {
             wazuh_webhook_token,
             intel,
             encryption_key,
+            anthropic_api_key: get("ANTHROPIC_API_KEY").map(|k| Secret(k.to_string())),
         })
     }
 }
@@ -216,7 +220,7 @@ mod tests {
     #[test]
     fn optional_integrations_not_configured() {
         let c = Config::from_map(&required()).unwrap();
-        assert_eq!(c.integrations.len(), 7);
+        assert_eq!(c.integrations.len(), 8);
         assert!(c.integrations.iter().all(|i| !i.configured));
     }
 

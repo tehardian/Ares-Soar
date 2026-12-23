@@ -22,6 +22,8 @@ pub struct AppState {
     pub redis: redis::aio::ConnectionManager,
     /// Outbound HTTP for integrations; 10 s cap per call.
     pub http: reqwest::Client,
+    /// Claude client for AI summaries; None when ANTHROPIC_API_KEY is not set.
+    pub claude: Option<anthropic::Client>,
 }
 
 impl AppState {
@@ -41,11 +43,18 @@ impl AppState {
             .timeout(Duration::from_secs(10))
             .user_agent("ares-soar")
             .build()?;
+        let claude = config
+            .anthropic_api_key
+            .as_ref()
+            .map(|k| anthropic::Client::new(k.expose()))
+            .transpose()
+            .map_err(|e| anyhow::anyhow!("ANTHROPIC_API_KEY: {e}"))?;
         Ok(AppState {
             config,
             db,
             redis,
             http,
+            claude,
         })
     }
 }
@@ -64,11 +73,25 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::analysis::router())
         .merge(crate::response::router())
         .merge(crate::settings::router())
+        .merge(crate::metrics::router())
+        .layer(RequestBodyLimitLayer::new(64 * 1024))
+        // Evidence uploads get their own body cap; layers above don't reach routes merged after them.
+        .merge(
+            crate::evidence::router().layer(RequestBodyLimitLayer::new(crate::evidence::MAX_BYTES)),
+        )
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(15),
         ))
-        .layer(RequestBodyLimitLayer::new(64 * 1024))
+        // A model call can take longer than 15 s.
+        .merge(
+            crate::summary::router()
+                .layer(RequestBodyLimitLayer::new(64 * 1024))
+                .layer(TimeoutLayer::with_status_code(
+                    StatusCode::REQUEST_TIMEOUT,
+                    Duration::from_secs(90),
+                )),
+        )
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

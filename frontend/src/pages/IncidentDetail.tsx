@@ -5,6 +5,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { IncidentAnalysis } from './IncidentAnalysis'
 import { IncidentResponse } from './Response'
+import { IncidentEvidence } from './Evidence'
 import { Badge, Button, Card, EmptyState, SeverityMark, field, table } from '../ui'
 import {
   NEXT_STATUS, SEVERITIES, STATUS_TONE, incNo, when,
@@ -20,6 +21,8 @@ function describe(t: TimelineEntry) {
     case 'comment': return 'commented'
     case 'enriched': return 'ran threat-intel enrichment'
     case 'response': return 'response action'
+    case 'evidence': return 'collected evidence'
+    case 'ai_summary': return 'requested an AI summary'
     case 'event_linked': return `linked event ${String(d.event_id).slice(0, 8)}`
     case 'assigned': return d.new ? 'changed the assignee' : 'unassigned the incident'
     default: return `${t.kind.replace('_changed', '')}: ${d.old ?? '—'} → ${d.new ?? '—'}`
@@ -124,13 +127,24 @@ export function IncidentDetail() {
             version={d.timeline.length}
             onChanged={load}
           />
-          <Card title="Timeline">
+          <IncidentEvidence id={inc.id} canWrite={canWrite} onChanged={load} />
+          <Card
+            title="Timeline"
+            action={canWrite && (
+              <Button disabled={busy} onClick={() => act(() => api(`/api/incidents/${id}/summary`, { method: 'POST', body: '{}' }))}>
+                {busy ? 'Working…' : 'Summarize with AI'}
+              </Button>
+            )}
+          >
             <ol className="space-y-3 border-l border-line pl-4">
               {d.timeline.map((t) => (
                 <li key={t.id} className="relative">
                   <span className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-accent" aria-hidden />
-                  <p><span className="font-medium">{t.actor_username}</span> <span className="text-muted">{describe(t)}</span></p>
-                  {t.body && <p className="mt-1 whitespace-pre-wrap rounded-md bg-panel-2 p-2">{t.body}</p>}
+                  <p>
+                    <span className="font-medium">{t.actor_username}</span> <span className="text-muted">{describe(t)}</span>
+                    {t.kind === 'ai_summary' && <> <Badge tone="warn">AI assistance · not evidence</Badge></>}
+                  </p>
+                  {t.body && <p className={`mt-1 whitespace-pre-wrap rounded-md p-2 ${t.kind === 'ai_summary' ? 'border border-dashed border-line-2 bg-surface-1' : 'bg-panel-2'}`}>{t.body}</p>}
                   <p className="text-xs text-muted tabular-nums">{when(t.at)}</p>
                 </li>
               ))}

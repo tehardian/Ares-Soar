@@ -61,6 +61,19 @@ export const NEXT_STATUS: Record<Status, Status[]> = {
 }
 
 export const incNo = (n: number) => `INC-${n}`
+
+/** 75 -> "1m 15s", 7260 -> "2h 1m". */
+export function dur(seconds: number) {
+  const s = Math.round(seconds)
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`
+}
+
+/** One measured value from /api/metrics: null with a reason when there is nothing to measure. */
+export type Measure = { value: number | null; n: number; definition: string; reason: string | null }
+export type Metrics = Record<'mttd_seconds' | 'mttr_seconds' | 'response_success_rate' | 'rollbacks' | 'false_positive_rate', Measure>
 /** UTC, `2026-12-23 14:02:11Z`: the same string for every analyst, whatever their timezone. */
 export const when = (iso: string) => `${new Date(iso).toISOString().slice(0, 19).replace('T', ' ')}Z`
 
@@ -76,7 +89,7 @@ export type Integration = { name: string; status: 'configured' | 'not_configured
 
 export const INTEGRATION_LABEL: Record<string, string> = {
   wazuh: 'Wazuh', shuffle: 'Shuffle', thehive: 'TheHive', cortex: 'Cortex',
-  virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB',
+  virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB', anthropic: 'Claude (AI analyst)',
 }
 
 export type IntelResult = {

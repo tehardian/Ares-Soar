@@ -10,7 +10,7 @@ export class ApiError extends Error {
 /** Same-origin fetch. A 401 outside /api/auth/me sends the user to /login. */
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
-  if (init.body !== undefined) headers.set('Content-Type', 'application/json')
+  if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const res = await fetch(path, { ...init, headers, credentials: 'same-origin' })
   if (res.status === 401 && path !== '/api/auth/me' && path !== '/api/auth/login') {
     window.location.assign('/login')

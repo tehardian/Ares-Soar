@@ -23,6 +23,8 @@ pub fn test_config() -> Config {
         m.insert(k.into(), v);
     }
     m.insert("APP_ENV".into(), "test".into());
+    // Tests never call the real Claude API.
+    m.remove("ANTHROPIC_API_KEY");
     m.insert("WAZUH_WEBHOOK_TOKEN".into(), WAZUH_TOKEN.into());
     let intel = intel_mock();
     for (k, v) in [

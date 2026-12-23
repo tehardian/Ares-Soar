@@ -11,11 +11,13 @@ Plan and scope: [project.md](project.md).
 | 3 Wazuh | Push ingestion through the `custom-ares` forwarder (see [docs/runbooks/wazuh.md](docs/runbooks/wazuh.md)) |
 | 4 Intelligence | IP enrichment (VirusTotal, OTX, AbuseIPDB), ATT&CK mapping, explainable risk, and related events |
 | 5 Response | Dry-run `block-ip` playbook: policy check, target allowlist, approval by a second admin, verification, and rollback |
+| 6 Evidence & AI | Evidence registry: files hashed (SHA-256) at collection, re-verified on demand, append-only chain of custody, downloads served as opaque attachments. Optional AI summaries (`ANTHROPIC_API_KEY`, Claude Opus 5.5) recorded on the timeline as assistance, never evidence |
+| 7 Analytics | `GET /api/metrics`: MTTD, MTTR and response success measured from ARES records, each with its sample size, or null with the reason |
 | Settings | Admins configure threat-intel keys on the Integrations page; keys are encrypted with `ENCRYPTION_KEY` and override `.env` |
 
 Specs for each phase are in [docs/superpowers/specs](docs/superpowers/specs). No response action
-touches a real system yet. Planned next: evidence and AI summaries (Phase 6), then measured
-verification and recovery (Phase 7).
+touches a real system yet. Not built: Shuffle, TheHive and Cortex integrations, a false-positive
+disposition (so no false-positive rate), and recorded rollback failures (so no rollback success rate).
 
 ## Prerequisites (WSL2 Ubuntu 24.04)
 - Docker Engine with compose v2 (the distro's own engine, not Docker Desktop).
