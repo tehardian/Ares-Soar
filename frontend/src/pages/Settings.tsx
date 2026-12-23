@@ -1,0 +1,49 @@
+import { useState, type FormEvent } from 'react'
+import { api } from '../api'
+import { useAuth } from '../auth'
+import { Badge, Button, Card, PageHeader, field, label } from '../ui'
+
+export function Settings() {
+  const { user } = useAuth()
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setMsg(null)
+    try {
+      await api('/api/auth/password', { method: 'POST', body: JSON.stringify({ current_password: current, new_password: next }) })
+      setCurrent('')
+      setNext('')
+      setMsg({ ok: true, text: 'Password changed.' })
+    } catch (err) {
+      setMsg({ ok: false, text: (err as Error).message })
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Settings" subtitle="Your account" />
+      <Card title="Account">
+        <p className="text-sm">
+          <span className="font-mono">{user?.username}</span> <Badge tone="action">{user?.role}</Badge>
+        </p>
+      </Card>
+      <Card title="Change password">
+        <form className="max-w-sm space-y-3" onSubmit={submit}>
+          <div>
+            <label className={label} htmlFor="cur-pw">Current password</label>
+            <input id="cur-pw" type="password" autoComplete="current-password" className={field} value={current} onChange={(e) => setCurrent(e.target.value)} required />
+          </div>
+          <div>
+            <label className={label} htmlFor="new-pw">New password</label>
+            <input id="new-pw" type="password" autoComplete="new-password" className={field} value={next} onChange={(e) => setNext(e.target.value)} required />
+          </div>
+          {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'text-state-ok' : 'text-state-fail'}>{msg.text}</p>}
+          <Button variant="primary" type="submit">Change password</Button>
+        </form>
+      </Card>
+    </div>
+  )
+}

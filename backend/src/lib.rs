@@ -12,6 +12,7 @@ pub mod events;
 pub mod evidence;
 pub mod incidents;
 pub mod intel;
+pub mod inventory;
 pub mod metrics;
 pub mod response;
 pub mod settings;

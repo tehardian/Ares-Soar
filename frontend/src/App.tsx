@@ -1,11 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import { Layout } from './Layout'
-import { ALL_ITEMS, BUILT } from './nav'
 import { Login } from './pages/Login'
 import { AuditLogs } from './pages/AuditLogs'
 import { Overview } from './pages/Overview'
-import { Placeholder } from './pages/Placeholder'
 import { Users } from './pages/Users'
 import { Incidents } from './pages/Incidents'
 import { IncidentDetail } from './pages/IncidentDetail'
@@ -14,6 +12,10 @@ import { Integrations } from './pages/Integrations'
 import { ThreatIntel } from './pages/ThreatIntel'
 import { ResponseCenter } from './pages/Response'
 import { EvidenceRegistry } from './pages/Evidence'
+import { Agents, AttackGraph, NetworkMonitoring } from './pages/Inventory'
+import { Playbooks, WorkflowExecutions } from './pages/Automation'
+import { AiAnalyst, DigitalForensics } from './pages/Investigation'
+import { Settings } from './pages/Settings'
 
 
 function Protected() {
@@ -39,11 +41,14 @@ export function App() {
             <Route path="/intel" element={<ThreatIntel />} />
             <Route path="/response" element={<ResponseCenter />} />
             <Route path="/evidence" element={<EvidenceRegistry />} />
-            {ALL_ITEMS
-              .filter((i) => !BUILT.includes(i.path))
-              .map((i) => (
-                <Route key={i.path} path={i.path} element={<Placeholder title={i.label} phase={i.phase} />} />
-              ))}
+            <Route path="/graph" element={<AttackGraph />} />
+            <Route path="/playbooks" element={<Playbooks />} />
+            <Route path="/executions" element={<WorkflowExecutions />} />
+            <Route path="/analyst" element={<AiAnalyst />} />
+            <Route path="/forensics" element={<DigitalForensics />} />
+            <Route path="/agents" element={<Agents />} />
+            <Route path="/network" element={<NetworkMonitoring />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
