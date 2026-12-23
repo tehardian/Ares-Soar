@@ -49,6 +49,17 @@ cd frontend && npm run build
 ```
 Integration tests use the `ares_test` database and Redis db 1 from the `TEST_*` variables in `.env`.
 
+## Everything in Docker
+Postgres, Redis, the backend (`cargo run`) and the Vite dev server, from the repository root in WSL:
+```sh
+docker compose -f deployment/docker-compose.yml up -d --build      # UI: http://localhost:5173
+docker compose -f deployment/docker-compose.yml run --rm backend cargo run -- create-admin --username <you>   # once
+docker compose -f deployment/docker-compose.yml logs -f backend frontend
+docker compose -f deployment/docker-compose.yml down               # stop (keeps data)
+```
+Backend and frontend use host networking, so the `127.0.0.1` URLs in `.env` work unchanged. The backend
+always listens on 18080 here, whatever `APP_PORT` says. The first start compiles the backend, which takes a few minutes.
+
 ## Without build-essential (no sudo)
 Rust and Node can run in containers instead:
 ```sh

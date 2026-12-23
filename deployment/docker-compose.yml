@@ -31,6 +31,54 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Backend and frontend share the host network so the 127.0.0.1 URLs in .env, the Vite proxy
+  # and TRUSTED_PROXIES work unchanged (native Docker Engine in WSL; WSL forwards localhost to Windows).
+  backend:
+    build:
+      dockerfile_inline: |
+        FROM rust:1
+        RUN rustup component add clippy rustfmt
+    image: ares-rust-dev
+    network_mode: host
+    working_dir: /w/backend
+    command: ["cargo", "run"]
+    env_file: ../.env
+    environment:
+      CARGO_TARGET_DIR: /target
+      # Fixed here because the Vite proxy targets it and 8080 belongs to another project.
+      APP_HOST: 127.0.0.1
+      APP_PORT: "18080"
+    volumes:
+      - ..:/w
+      - ares_cargo:/usr/local/cargo/registry
+      - ares_target:/target
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    image: node:lts
+    network_mode: host
+    # Run as the WSL user so node_modules and dist on the bind mount stay editable.
+    user: "${UID:-1000}:${GID:-1000}"
+    working_dir: /app
+    command: ["sh", "-c", "npm install --no-audit --no-fund && npm run dev -- --host 127.0.0.1"]
+    environment:
+      HOME: /tmp
+    volumes:
+      - ../frontend:/app
+    depends_on:
+      - backend
+    restart: unless-stopped
+
 volumes:
   ares_pgdata:
   ares_redisdata:
+  # Shared with the manual `docker run` commands in the README, so builds stay cached.
+  ares_cargo:
+    name: ares_cargo
+  ares_target:
+    name: ares_target
