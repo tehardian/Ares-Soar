@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { FlaskConical, KeyRound, Pencil, Power, Radar } from 'lucide-react'
+import { FlaskConical, KeyRound, Pencil, Power } from 'lucide-react'
 import { api } from '../api'
 import { Badge, Button, Card, field, type Tone } from '../ui'
 import { INTEGRATION_LABEL, when, type IntelResult } from '../soc'
@@ -27,14 +27,14 @@ const stale = (s: Setting) => !!(s.health && s.updated_at && new Date(s.health.a
 
 /** Health from the newest real lookup; never a guess. */
 function health(s: Setting): [Tone, string] {
-  if (!s.enabled) return ['grey', 'Disabled']
-  if (s.key_source === 'none' || s.key_source === 'unreadable') return ['grey', 'No key']
-  if (!s.health) return ['grey', 'Not used yet']
+  if (!s.enabled) return ['neutral', 'Disabled']
+  if (s.key_source === 'none' || s.key_source === 'unreadable') return ['neutral', 'No key']
+  if (!s.health) return ['neutral', 'Not used yet']
   // A lookup from before the last settings change says nothing about the current key.
-  if (stale(s)) return ['grey', 'Not checked since change']
-  if (s.health.status === 'ok') return ['green', 'Healthy']
-  if (s.health.status === 'rate_limited') return ['amber', 'Rate limited']
-  return ['red', 'Error']
+  if (stale(s)) return ['neutral', 'Not checked since change']
+  if (s.health.status === 'ok') return ['ok', 'Healthy']
+  if (s.health.status === 'rate_limited') return ['warn', 'Rate limited']
+  return ['fail', 'Error']
 }
 
 function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptionReady: boolean; onChanged: () => void }) {
@@ -78,7 +78,7 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
         <div>
           <div className="flex items-center gap-2">
             <h3 className="font-semibold">{INTEGRATION_LABEL[s.name] ?? s.name}</h3>
-            <Badge tone="blue">CTI</Badge>
+            <Badge tone="action">CTI</Badge>
           </div>
           <p className="mt-0.5 font-mono text-xs text-muted">{s.base_url}{s.base_url_overridden && ' (custom)'}</p>
         </div>
@@ -150,7 +150,7 @@ export function IntelSettings({ onChanged }: { onChanged: () => void }) {
   useEffect(load, [load])
 
   return (
-    <Card title="Threat intelligence providers" icon={Radar}>
+    <Card title="Threat intelligence providers">
       <p className="mb-3 text-xs text-muted">
         Keys saved here are encrypted and override .env. Keys are never shown again, only their last four characters. Every change is audited.
       </p>

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, Plus, Siren } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, PageHeader, field, table } from '../ui'
-import { SEVERITIES, SEV_TONE, STATUSES, STATUS_TONE, incNo, qs, when, type Incident, type Page, type Severity } from '../soc'
+import { Badge, Button, Card, EmptyState, PageHeader, SeverityMark, field, table } from '../ui'
+import { SEVERITIES, STATUSES, STATUS_TONE, incNo, qs, when, type Incident, type Page, type Severity } from '../soc'
 
 export function Incidents() {
   const { user } = useAuth()
@@ -41,7 +41,7 @@ export function Incidents() {
 
   return (
     <div>
-      <PageHeader title="Incidents" subtitle="Track, triage and resolve security incidents" icon={Siren} />
+      <PageHeader title="Incidents" subtitle="Track, triage and resolve security incidents" />
       {creating && <CreateIncident onDone={() => { setCreating(false); load(null) }} />}
       <Card
         action={canWrite && !creating && (
@@ -68,7 +68,7 @@ export function Incidents() {
         </div>
         {error && <p role="alert" className="text-danger">{error}</p>}
         {loaded && !error && rows.length === 0 && (
-          <EmptyState icon={Siren} title="No incidents" hint={canWrite ? 'Create one, or raise one from Live Monitoring.' : undefined} />
+          <EmptyState title="No incidents" hint={canWrite ? 'Create one, or raise one from Live Monitoring.' : undefined} />
         )}
         {rows.length > 0 && (
           <div className={table.wrap}>
@@ -83,9 +83,9 @@ export function Incidents() {
                   <tr key={i.id} className={table.tr}>
                     <td className={`${table.td} font-mono text-xs text-muted`}>{incNo(i.number)}</td>
                     <td className={table.td}>
-                      <Link to={`/incidents/${i.id}`} className="font-medium text-fg hover:text-accent">{i.title}</Link>
+                      <Link to={`/incidents/${i.id}`} className="font-medium text-fg hover:text-action-text">{i.title}</Link>
                     </td>
-                    <td className={table.td}><Badge tone={SEV_TONE[i.severity]}>{i.severity}</Badge></td>
+                    <td className={table.td}><SeverityMark level={i.severity} /></td>
                     <td className={table.td}><Badge tone={STATUS_TONE[i.status]}>{i.status}</Badge></td>
                     <td className={`${table.td} text-muted`}>{i.assignee_username ?? '—'}</td>
                     <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(i.created_at)}</td>
@@ -130,7 +130,7 @@ export function CreateIncident({ onDone, eventIds = [] }: { onDone: (id?: string
   }
 
   return (
-    <Card title={eventIds.length ? `New incident from ${eventIds.length} event(s)` : 'New incident'} icon={Plus} className="mb-4">
+    <Card title={eventIds.length ? `New incident from ${eventIds.length} event(s)` : 'New incident'} className="mb-4">
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_10rem]">
         <input className={field} placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} aria-label="Title" />
         <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value as Severity)} aria-label="Severity">

@@ -49,8 +49,7 @@ export type Page<T> = { items: T[]; next_before: string | null }
 export const SEVERITIES: Severity[] = ['low', 'medium', 'high', 'critical']
 export const STATUSES: Status[] = ['open', 'investigating', 'contained', 'resolved', 'closed']
 
-export const SEV_TONE: Record<Severity | 'info', Tone> = { info: 'grey', low: 'blue', medium: 'amber', high: 'red', critical: 'red' }
-export const STATUS_TONE: Record<Status, Tone> = { open: 'cyan', investigating: 'amber', contained: 'blue', resolved: 'green', closed: 'grey' }
+export const STATUS_TONE: Record<Status, Tone> = { open: 'signal', investigating: 'warn', contained: 'action', resolved: 'ok', closed: 'neutral' }
 
 /** Mirrors the server's status machine; the server still decides. */
 export const NEXT_STATUS: Record<Status, Status[]> = {
@@ -62,7 +61,8 @@ export const NEXT_STATUS: Record<Status, Status[]> = {
 }
 
 export const incNo = (n: number) => `INC-${n}`
-export const when = (iso: string) => new Date(iso).toLocaleString()
+/** UTC, `2026-12-23 14:02:11Z`: the same string for every analyst, whatever their timezone. */
+export const when = (iso: string) => `${new Date(iso).toISOString().slice(0, 19).replace('T', ' ')}Z`
 
 /** Builds a query string from the non-empty values. */
 export function qs(params: Record<string, string | null | undefined>) {
@@ -97,4 +97,4 @@ export type Analysis = {
   related: { event: EventRow; reasons: string[] }[]
 }
 
-export const VERDICT_TONE: Record<string, Tone> = { malicious: 'red', suspicious: 'amber', harmless: 'green', unknown: 'grey' }
+export const VERDICT_TONE: Record<string, Tone> = { malicious: 'fail', suspicious: 'warn', harmless: 'ok', unknown: 'neutral' }

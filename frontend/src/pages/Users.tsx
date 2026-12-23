@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { UserPlus, Users as UsersIcon } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
 import { api, type Role } from '../api'
 import { Badge, Button, Card, PageHeader, field, table } from '../ui'
 import { useAuth } from '../auth'
@@ -40,11 +40,11 @@ export function Users() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Users and Roles" subtitle="Accounts and their access level" icon={UsersIcon} />
+      <PageHeader title="Users and Roles" subtitle="Accounts and their access level" />
       {error && (
         <div role="alert" className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-danger">{error}</div>
       )}
-      <Card title="New user" icon={UserPlus}>
+      <Card title="New user">
         <form onSubmit={create} className="grid items-end gap-3 md:grid-cols-[1fr_1fr_160px_auto]">
           <label className="space-y-1.5">
             <span className="text-xs font-medium text-muted">Username</span>
@@ -66,7 +66,7 @@ export function Users() {
           </Button>
         </form>
       </Card>
-      <Card title="Accounts" icon={UsersIcon}>
+      <Card title="Accounts">
         <div className={table.wrap}>
           <table className={table.table}>
             <thead>
@@ -80,7 +80,7 @@ export function Users() {
                 return (
                   <tr key={u.id} className={table.tr}>
                     <td className={`${table.td} font-medium`}>
-                      {u.username} {self && <Badge tone="blue">you</Badge>}
+                      {u.username} {self && <Badge tone="action">you</Badge>}
                     </td>
                     <td className={table.td}>
                       <select className={`${field} w-36 py-1`} aria-label={`Role for ${u.username}`} value={u.role} disabled={self}
@@ -92,7 +92,7 @@ export function Users() {
                       <label className="inline-flex cursor-pointer items-center gap-2">
                         <input type="checkbox" className="size-4 accent-brand" aria-label={`Active: ${u.username}`} checked={u.is_active} disabled={self}
                           onChange={(e) => patch(u.id, { is_active: e.target.checked })} />
-                        <Badge tone={u.is_active ? "green" : "grey"}>{u.is_active ? "active" : "disabled"}</Badge>
+                        <Badge tone={u.is_active ? "ok" : "neutral"}>{u.is_active ? "active" : "disabled"}</Badge>
                       </label>
                     </td>
                     <td className={`${table.td} text-muted tabular-nums`}>{new Date(u.created_at).toLocaleDateString()}</td>

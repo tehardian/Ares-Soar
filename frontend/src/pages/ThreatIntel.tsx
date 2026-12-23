@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ChevronDown, Radar, Search } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { Badge, Button, Card, EmptyState, PageHeader, field, table } from '../ui'
@@ -12,7 +12,7 @@ export function Verdict({ r }: { r: Pick<IntelResult, 'status' | 'verdict' | 'sc
   if (r.status !== 'ok') {
     return (
       <span title={r.error ?? undefined}>
-        <Badge tone={r.status === 'error' ? 'red' : r.status === 'rate_limited' ? 'amber' : 'grey'}>{STATUS_TEXT[r.status] ?? r.status}</Badge>
+        <Badge tone={r.status === 'error' ? 'fail' : r.status === 'rate_limited' ? 'warn' : 'neutral'}>{STATUS_TEXT[r.status] ?? r.status}</Badge>
       </span>
     )
   }
@@ -93,9 +93,9 @@ export function ThreatIntel() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Threat Intelligence" subtitle="IP reputation from VirusTotal, AlienVault OTX and AbuseIPDB" icon={Radar} />
+      <PageHeader title="Threat Intelligence" subtitle="IP reputation from VirusTotal, AlienVault OTX and AbuseIPDB" />
       {canWrite && (
-        <Card title="Look up an IP" icon={Search}>
+        <Card title="Look up an IP">
           <form onSubmit={submit} className="flex gap-2">
             <input className={field} placeholder="Public IPv4 or IPv6 address" value={ip} onChange={(e) => setIp(e.target.value)} required aria-label="IP address" />
             <Button variant="primary" type="submit" disabled={busy}>Look up</Button>
@@ -106,7 +106,7 @@ export function ThreatIntel() {
         </Card>
       )}
       <Card title="Lookup history">
-        {loaded && rows.length === 0 && <EmptyState icon={Radar} title="No lookups yet" hint="Look up an IP here or enrich an incident." />}
+        {loaded && rows.length === 0 && <EmptyState title="No lookups yet" hint="Look up an IP here or enrich an incident." />}
         {rows.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>

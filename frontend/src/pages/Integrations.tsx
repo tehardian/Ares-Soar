@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plug } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { Badge, Card, EmptyState, PageHeader, StatusDot, table } from '../ui'
@@ -27,11 +26,11 @@ export function Integrations() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Integrations" subtitle="Connection settings, status and last delivery per integration" icon={Plug} />
+      <PageHeader title="Integrations" subtitle="Connection settings, status and last delivery per integration" />
       {user?.role === 'admin' && <IntelSettings onChanged={load} />}
-      <Card title="All integrations" icon={Plug}>
+      <Card title="All integrations">
         {error && <p role="alert" className="text-danger">{error}</p>}
-        {list?.length === 0 && <EmptyState icon={Plug} title="No integrations defined" />}
+        {list?.length === 0 && <EmptyState title="No integrations defined" />}
         {list && list.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>
@@ -48,7 +47,7 @@ export function Integrations() {
                       <td className={`${table.td} font-medium`}>
                         <span className="flex items-center gap-2"><StatusDot ok={on ? (cti || i.last_event_at !== null) : null} />{INTEGRATION_LABEL[i.name] ?? i.name}</span>
                       </td>
-                      <td className={table.td}><Badge tone={on ? 'cyan' : 'grey'}>{i.status.replace('_', ' ')}</Badge></td>
+                      <td className={table.td}><Badge tone={on ? 'signal' : 'neutral'}>{i.status.replace('_', ' ')}</Badge></td>
                       <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>
                         {cti ? 'n/a (ARES calls it)' : i.last_event_at ? when(i.last_event_at) : on ? 'Waiting for the first event' : '—'}
                       </td>

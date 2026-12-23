@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Activity, ChevronDown, Siren } from 'lucide-react'
+import { ChevronDown, Siren } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, PageHeader, field, table } from '../ui'
-import { SEV_TONE, qs, when, type EventRow, type Page } from '../soc'
+import { Button, Card, EmptyState, PageHeader, SeverityMark, field, table } from '../ui'
+import { qs, when, type EventRow, type Page } from '../soc'
 import { CreateIncident } from './Incidents'
 
 const POLL_MS = 10_000
@@ -58,7 +58,7 @@ export function LiveMonitoring() {
 
   return (
     <div>
-      <PageHeader title="Live Monitoring" subtitle={`Normalized security events · refreshes every ${POLL_MS / 1000}s`} icon={Activity} />
+      <PageHeader title="Live Monitoring" subtitle={`Normalized security events · refreshes every ${POLL_MS / 1000}s`} />
       {creating && (
         <CreateIncident
           eventIds={[...picked]}
@@ -84,7 +84,7 @@ export function LiveMonitoring() {
         </div>
         {error && <p role="alert" className="text-danger">{error}</p>}
         {loaded && !error && rows.length === 0 && (
-          <EmptyState icon={Activity} title="No events received" hint="Events arrive here once an integration (Phase 3) or POST /api/events sends them." />
+          <EmptyState title="No events received" hint="Events arrive here once an integration (Phase 3) or POST /api/events sends them." />
         )}
         {rows.length > 0 && (
           <div className={table.wrap}>
@@ -105,7 +105,7 @@ export function LiveMonitoring() {
                     )}
                     <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(e.received_at)}</td>
                     <td className={`${table.td} font-mono text-xs`}>{e.source}</td>
-                    <td className={table.td}><Badge tone={SEV_TONE[e.severity]}>{e.severity}</Badge></td>
+                    <td className={table.td}><SeverityMark level={e.severity} /></td>
                     <td className={`${table.td} text-muted`}>{e.category}</td>
                     <td className={`${table.td} max-w-md truncate`} title={e.title}>{e.title}</td>
                     <td className={`${table.td} text-muted`}>{e.host ?? '—'}</td>

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Crosshair, Gauge, Link2, Radar, Sparkles } from 'lucide-react'
+import { Radar } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Button, Card, EmptyState, table } from '../ui'
-import { SEV_TONE, when, type Analysis } from '../soc'
+import { Badge, Button, Card, EmptyState, SeverityMark, table } from '../ui'
+import { when, type Analysis } from '../soc'
 import { IntelTable } from './ThreatIntel'
 
 const FACTOR: Record<string, string> = {
@@ -41,10 +41,10 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
     <>
       {error && <p role="alert" className="text-danger">{error}</p>}
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="Risk score" icon={Gauge}>
+        <Card title="Risk score">
           <div className="mb-3 flex items-baseline gap-3">
             <span className="text-3xl font-semibold tabular-nums">{a.risk.score}</span>
-            <Badge tone={SEV_TONE[a.risk.level]}>{a.risk.level}</Badge>
+            <SeverityMark level={a.risk.level} />
             <span className="text-xs text-muted">out of 100 · sum of the factors below</span>
           </div>
           <ul className="space-y-1.5">
@@ -56,22 +56,22 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
             ))}
           </ul>
         </Card>
-        <Card title="MITRE ATT&CK" icon={Crosshair}>
+        <Card title="MITRE ATT&CK">
           {a.attack.techniques.length === 0 ? (
-            <EmptyState icon={Crosshair} title="No techniques mapped" hint="Mapped from Wazuh rule metadata on linked events." />
+            <EmptyState title="No techniques mapped" hint="Mapped from Wazuh rule metadata on linked events." />
           ) : (
             <>
               <ul className="space-y-1.5">
                 {a.attack.techniques.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-3">
-                    <a href={`https://attack.mitre.org/techniques/${t.id.replace('.', '/')}/`} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                    <a href={`https://attack.mitre.org/techniques/${t.id.replace('.', '/')}/`} target="_blank" rel="noreferrer" className="text-action-text hover:underline">
                       <span className="font-mono">{t.id}</span> {t.name}
                     </a>
                     <span className="text-xs text-muted">{t.events} event(s)</span>
                   </li>
                 ))}
               </ul>
-              <div className="mt-3 flex flex-wrap gap-1.5">{a.attack.tactics.map((t) => <Badge key={t} tone="blue">{t}</Badge>)}</div>
+              <div className="mt-3 flex flex-wrap gap-1.5">{a.attack.tactics.map((t) => <Badge key={t} tone="action">{t}</Badge>)}</div>
             </>
           )}
         </Card>
@@ -79,15 +79,14 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
 
       <Card
         title="Threat intel"
-        icon={Radar}
         action={canWrite && a.indicators.length > 0 && (
           <Button disabled={busy} onClick={() => act(() => api(`/api/incidents/${id}/enrich`, { method: 'POST', body: '{}' }))}>
-            <Sparkles className="size-4" aria-hidden /> {busy ? 'Enriching…' : 'Enrich IPs'}
+            <Radar aria-hidden /> {busy ? 'Enriching…' : 'Enrich IPs'}
           </Button>
         )}
       >
         {a.indicators.length === 0 ? (
-          <EmptyState icon={Radar} title="No public IPs on linked events" hint="Private and lab addresses are never sent to providers." />
+          <EmptyState title="No public IPs on linked events" hint="Private and lab addresses are never sent to providers." />
         ) : (
           <div className="space-y-4">
             {a.indicators.map((i) => (
@@ -100,10 +99,10 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
         )}
       </Card>
 
-      <Card title="Possibly related events" icon={Link2}>
+      <Card title="Possibly related events">
         <p className="mb-3 text-xs text-muted">Unlinked events within 24 h that share an IP, host or user. A shared attribute is a lead, not proof.</p>
         {a.related.length === 0 ? (
-          <EmptyState icon={Link2} title="No related events found" />
+          <EmptyState title="No related events found" />
         ) : (
           <div className={table.wrap}>
             <table className={table.table}>
@@ -112,7 +111,7 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
                 {(allRelated ? a.related : a.related.slice(0, 10)).map(({ event: e, reasons }) => (
                   <tr key={e.id} className={table.tr}>
                     <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(e.occurred_at)}</td>
-                    <td className={table.td}><Badge tone={SEV_TONE[e.severity]}>{e.severity}</Badge></td>
+                    <td className={table.td}><SeverityMark level={e.severity} /></td>
                     <td className={`${table.td} max-w-xs truncate`} title={e.title}>{e.title}</td>
                     <td className={`${table.td} text-muted`}>{reasons.join(', ')}</td>
                     <td className={`${table.td} text-right`}>

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ListChecks, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { ApiError, api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, PageHeader, field, table, type Tone } from '../ui'
+import { Badge, Button, Card, DryRun, EmptyState, PageHeader, field, table, type Tone } from '../ui'
 import { incNo, when } from '../soc'
 
 type Check = { name: string; passed: boolean; detail: string }
@@ -18,7 +18,7 @@ export type ResponseAction = {
 type AllowEntry = { id: number; target: string; note: string; created_by_username: string; created_at: string }
 
 const STATUS_TONE: Record<string, Tone> = {
-  pending_approval: 'amber', rejected: 'grey', verified: 'green', verification_failed: 'red', rolled_back: 'blue',
+  pending_approval: 'warn', rejected: 'neutral', verified: 'ok', verification_failed: 'fail', rolled_back: 'action',
 }
 
 /** A policy denial lists the checks that failed; other errors show their message. */
@@ -59,9 +59,9 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
             {items.map((a) => (
               <tr key={a.id} className={table.tr}>
                 <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(a.requested_at)}</td>
-                {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-accent hover:underline">{incNo(a.incident_number)}</Link></td>}
-                <td className={table.td}><span className="font-mono text-xs">block {a.target}</span> <Badge tone="grey">dry run</Badge></td>
-                <td className={table.td}><Badge tone={STATUS_TONE[a.status] ?? 'grey'}>{a.status.replace('_', ' ')}</Badge></td>
+                {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-action-text hover:underline">{incNo(a.incident_number)}</Link></td>}
+                <td className={table.td}><span className="font-mono text-xs">block {a.target}</span> <DryRun /></td>
+                <td className={table.td}><Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{a.status.replace('_', ' ')}</Badge></td>
                 <td className={`${table.td} text-muted`}>
                   by {a.requested_by_username}
                   {a.decided_by_username && <>, {a.status === 'rejected' ? 'rejected' : 'approved'} by {a.decided_by_username}</>}
@@ -117,7 +117,7 @@ export function IncidentResponse({ id, ips, canWrite, version, onChanged }: { id
   }
 
   return (
-    <Card title="Response" icon={ShieldAlert}>
+    <Card title="Response">
       {canWrite && ips.length > 0 && (
         <form onSubmit={submit} className="mb-3 flex gap-2">
           <select className={field} value={target || ips[0]} onChange={(e) => setTarget(e.target.value)} aria-label="Target IP">
@@ -126,9 +126,9 @@ export function IncidentResponse({ id, ips, canWrite, version, onChanged }: { id
           <Button variant="primary" type="submit" disabled={busy} className="whitespace-nowrap">Request block (dry run)</Button>
         </form>
       )}
-      <p className="mb-3 text-xs text-muted">Dry run only: nothing outside ARES changes. Requires an allowlisted target and approval by a second admin; the result is verified before it counts.</p>
+      <div className="mb-3"><DryRun>Nothing outside ARES changes. Requires an allowlisted target and approval by a second admin; the result is verified before it counts.</DryRun></div>
       {error && <p role="alert" className="mb-2 text-danger">{error}</p>}
-      {items && items.length === 0 && <EmptyState icon={ShieldAlert} title="No response actions" />}
+      {items && items.length === 0 && <EmptyState title="No response actions" />}
       {items && items.length > 0 && <ActionsTable items={items} onChanged={onChanged} />}
     </Card>
   )
@@ -163,19 +163,19 @@ export function ResponseCenter() {
   const pending = actions?.filter((a) => a.status === 'pending_approval') ?? []
   return (
     <div className="space-y-4">
-      <PageHeader title="Response Center" subtitle="Policy-checked, approved and verified response actions (dry run)" icon={ShieldAlert} />
+      <PageHeader title="Response Center" subtitle="Policy-checked, approved and verified response actions (dry run)" />
       {error && <p role="alert" className="text-danger">{error}</p>}
-      <Card title={`Awaiting approval (${pending.length})`} icon={ShieldCheck}>
-        {actions && pending.length === 0 ? <EmptyState icon={ShieldCheck} title="Nothing awaiting approval" /> : <ActionsTable items={pending} onChanged={load} showIncident />}
+      <Card title={`Awaiting approval (${pending.length})`}>
+        {actions && pending.length === 0 ? <EmptyState title="Nothing awaiting approval" /> : <ActionsTable items={pending} onChanged={load} showIncident />}
       </Card>
-      <Card title="All actions" icon={ListChecks}>
+      <Card title="All actions">
         {actions && actions.length === 0 ? (
-          <EmptyState icon={ListChecks} title="No response actions yet" hint="Request one from an incident's Response card." />
+          <EmptyState title="No response actions yet" hint="Request one from an incident's Response card." />
         ) : (
           <ActionsTable items={actions ?? []} onChanged={load} showIncident />
         )}
       </Card>
-      <Card title="Target allowlist" icon={ShieldAlert}>
+      <Card title="Target allowlist">
         <p className="mb-3 text-xs text-muted">A response may only target addresses inside these ranges. IPv4 /16 or narrower, IPv6 /48 or narrower.</p>
         {user?.role === 'admin' && (
           <form
@@ -190,7 +190,7 @@ export function ResponseCenter() {
             <Button variant="primary" type="submit">Add</Button>
           </form>
         )}
-        {allow && allow.length === 0 && <EmptyState icon={ShieldAlert} title="Allowlist is empty" hint="Every response request is denied until an admin adds a range." />}
+        {allow && allow.length === 0 && <EmptyState title="Allowlist is empty" hint="Every response request is denied until an admin adds a range." />}
         {allow && allow.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>

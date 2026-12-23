@@ -1,12 +1,11 @@
-import { Construction, type LucideIcon } from 'lucide-react'
 import { Card, EmptyState, PageHeader } from '../ui'
 
-export function Placeholder({ title, phase, icon }: { title: string; phase: number; icon: LucideIcon }) {
+export function Placeholder({ title, phase }: { title: string; phase: number }) {
   return (
     <div>
-      <PageHeader title={title} icon={icon} />
+      <PageHeader title={title} />
       <Card>
-        <EmptyState icon={Construction} title={`Planned for Phase ${phase}`} hint="No data yet." />
+        <EmptyState title={`Planned for Phase ${phase}`} hint="No data yet." />
       </Card>
     </div>
   )

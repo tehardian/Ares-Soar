@@ -40,7 +40,7 @@ export function App() {
             {ALL_ITEMS
               .filter((i) => !BUILT.includes(i.path))
               .map((i) => (
-                <Route key={i.path} path={i.path} element={<Placeholder title={i.label} phase={i.phase} icon={i.icon} />} />
+                <Route key={i.path} path={i.path} element={<Placeholder title={i.label} phase={i.phase} />} />
               ))}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, History, ListTree, MessageSquare, Siren } from 'lucide-react'
+import { ArrowLeft, MessageSquare } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { IncidentAnalysis } from './IncidentAnalysis'
 import { IncidentResponse } from './Response'
-import { Badge, Button, Card, EmptyState, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, SeverityMark, field, table } from '../ui'
 import {
-  NEXT_STATUS, SEVERITIES, SEV_TONE, STATUS_TONE, incNo, when,
+  NEXT_STATUS, SEVERITIES, STATUS_TONE, incNo, when,
   type EventRow, type Incident, type Severity, type Status, type TimelineEntry,
 } from '../soc'
 
@@ -72,7 +72,7 @@ export function IncidentDetail() {
           <p className="font-mono text-xs text-muted">{incNo(inc.number)}</p>
           <h1 className="text-xl font-semibold tracking-tight">{inc.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge tone={SEV_TONE[inc.severity]}>{inc.severity}</Badge>
+            <SeverityMark level={inc.severity} />
             <Badge tone={STATUS_TONE[inc.status]}>{inc.status}</Badge>
             <span className="text-xs text-muted">
               confidence {inc.confidence ?? '—'} · opened by {inc.created_by_username} · {when(inc.created_at)}
@@ -94,9 +94,9 @@ export function IncidentDetail() {
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="space-y-4">
           {inc.description && <Card title="Description"><p className="whitespace-pre-wrap">{inc.description}</p></Card>}
-          <Card title="Linked events" icon={ListTree}>
+          <Card title="Linked events">
             {d.events.length === 0 ? (
-              <EmptyState icon={ListTree} title="No linked events" hint="Link events from Live Monitoring." />
+              <EmptyState title="No linked events" hint="Link events from Live Monitoring." />
             ) : (
               <div className={table.wrap}>
                 <table className={table.table}>
@@ -106,7 +106,7 @@ export function IncidentDetail() {
                       <tr key={e.id} className={table.tr}>
                         <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(e.occurred_at)}</td>
                         <td className={`${table.td} font-mono text-xs`}>{e.source}</td>
-                        <td className={table.td}><Badge tone={SEV_TONE[e.severity]}>{e.severity}</Badge></td>
+                        <td className={table.td}><SeverityMark level={e.severity} /></td>
                         <td className={table.td}>{e.title}</td>
                         <td className={`${table.td} text-muted`}>{e.host ?? '—'}</td>
                       </tr>
@@ -124,7 +124,7 @@ export function IncidentDetail() {
             version={d.timeline.length}
             onChanged={load}
           />
-          <Card title="Timeline" icon={History}>
+          <Card title="Timeline">
             <ol className="space-y-3 border-l border-line pl-4">
               {d.timeline.map((t) => (
                 <li key={t.id} className="relative">
@@ -146,7 +146,7 @@ export function IncidentDetail() {
           </Card>
         </div>
 
-        <Card title="Details" icon={Siren} className="h-fit">
+        <Card title="Details" className="h-fit">
           <dl className="space-y-3">
             <div>
               <dt className="text-xs text-muted">Assignee</dt>

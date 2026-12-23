@@ -1,26 +1,89 @@
 @import 'tailwindcss';
 
+/* ARES SOAR design system tokens (Midnight). Source of truth: the "ARES SOAR" design system artifact. */
 @theme {
-  --font-sans: Inter, system-ui, sans-serif;
-  --color-canvas: #0b1220;
-  --color-panel: #111a2e;
-  --color-panel-2: #16213a;
-  --color-line: #22304d;
-  --color-fg: #e6edf7;
-  --color-muted: #8a9bb8;
-  --color-brand: #3b82f6;
-  --color-accent: #22d3ee;
-  --color-danger: #ef4444;
-  --color-warn: #f59e0b;
-  --color-ok: #22c55e;
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  /* Surfaces: depth comes from these steps, not from shadows. */
+  --color-surface-0: #070b14; /* app canvas */
+  --color-surface-1: #0c1322; /* panels, nav, top bar */
+  --color-surface-2: #121b2e; /* table headers, inputs, outline buttons */
+  --color-surface-3: #18233a; /* hover and pressed */
+
+  --color-line-1: #1f2b44; /* hairlines, dividers (decorative) */
+  --color-line-2: #56678a; /* control borders, 3:1 */
+
+  --color-ink-1: #e6ecf5; /* primary text */
+  --color-ink-2: #94a3bd; /* secondary text, labels */
+  --color-ink-3: #7987a2; /* placeholders, units; not on surface-3 */
+
+  /* Blue = a person can act here. */
+  --color-action: #2f66e8;
+  --color-action-hover: #3d74f5;
+  --color-action-ink: #ffffff;
+  --color-action-text: #7fa8ff;
+  --color-action-tint: #2f66e826;
+
+  /* Cyan = machine-observed data you can inspect. */
+  --color-signal: #3fcbe0;
+  --color-signal-tint: #3fcbe01f;
+  --color-focus: var(--color-signal);
+
+  --color-sev-critical: #ff5468;
+  --color-sev-critical-tint: #ff54681f;
+  --color-sev-high: #ff8f45;
+  --color-sev-high-tint: #ff8f451f;
+  --color-sev-medium: #f0c24b;
+  --color-sev-medium-tint: #f0c24b1f;
+  --color-sev-low: #8fa6d1;
+  --color-sev-info: #7987a2;
+
+  --color-state-ok: #46d39a;
+  --color-state-ok-tint: #46d39a1f;
+  --color-state-warn: var(--color-sev-medium);
+  --color-state-fail: var(--color-sev-critical);
+  --color-dry-run: #56678a;
+
+  /* Legacy names still used by pages; they point at the tokens above. Prefer the token names in new code. */
+  --color-canvas: var(--color-surface-0);
+  --color-panel: var(--color-surface-1);
+  --color-panel-2: var(--color-surface-2);
+  --color-line: var(--color-line-1);
+  --color-fg: var(--color-ink-1);
+  --color-muted: var(--color-ink-2);
+  --color-brand: var(--color-action);
+  --color-accent: var(--color-signal);
+  --color-danger: var(--color-sev-critical);
+  --color-warn: var(--color-sev-medium);
+  --color-ok: var(--color-state-ok);
+
+  /* Shape: 2px controls, 4px cards, nothing rounder. Tailwind's own steps are capped to match. */
+  --radius-1: 2px;
+  --radius-2: 4px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+
+  --shadow-pop: 0 12px 32px rgba(2, 4, 10, 0.6);
 }
 
 @layer base {
   html {
-    @apply bg-canvas text-fg font-sans text-sm antialiased;
+    @apply bg-surface-0 text-ink-1 font-sans text-[13px] leading-5 antialiased;
     color-scheme: dark;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
   }
 }

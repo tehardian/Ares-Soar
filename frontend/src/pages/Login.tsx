@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
-import { Loader2, Shield } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { ApiError } from '../api'
 import { useAuth } from '../auth'
-import { Button, field } from '../ui'
+import { Button, field, label } from '../ui'
 
 export function Login() {
   const { user, login } = useAuth()
@@ -29,31 +29,29 @@ export function Login() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,rgb(59_130_246/0.18),transparent_60%)] p-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2xl border border-line bg-panel/90 p-8 shadow-2xl shadow-black/40">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="grid size-12 place-items-center rounded-xl bg-brand/15 text-accent ring-1 ring-brand/30">
-            <Shield className="size-6" aria-hidden />
+    <div className="grid min-h-screen place-items-center bg-surface-0 p-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2 border border-line-1 bg-surface-1 p-6">
+        <div>
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold tracking-[0.2em]">ARES</span>
+            <span className="font-mono text-[11px] tracking-[0.06em] text-ink-2">SOAR</span>
           </div>
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">ARES SOAR</h1>
-            <p className="text-muted">Sign in to the security operations console</p>
-          </div>
+          <p className="mt-2 text-ink-2">Sign in to the security operations console</p>
         </div>
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-muted">Username</span>
+        <label className="block">
+          <span className={label}>Username</span>
           <input className={field} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
         </label>
-        <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-muted">Password</span>
+        <label className="block">
+          <span className={label}>Password</span>
           <input className={field} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
         {error && (
-          <div role="alert" className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-danger">
+          <div role="alert" className="rounded-1 border border-state-fail/40 bg-sev-critical-tint px-3 py-2 text-state-fail">
             {error}
           </div>
         )}
-        <Button variant="primary" className="w-full py-2" disabled={busy}>
+        <Button variant="primary" className="w-full" disabled={busy}>
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
           Sign in
         </Button>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, ScrollText } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { api } from '../api'
 import { Badge, Button, Card, EmptyState, PageHeader, table } from '../ui'
 
@@ -16,7 +16,7 @@ type Row = {
 }
 type Page = { items: Row[]; next_before_id: number | null }
 
-const OUTCOME = { success: 'green', failure: 'red', denied: 'amber' } as const
+const OUTCOME = { success: 'ok', failure: 'fail', denied: 'warn' } as const
 
 export function AuditLogs() {
   const [rows, setRows] = useState<Row[]>([])
@@ -42,10 +42,10 @@ export function AuditLogs() {
 
   return (
     <div>
-      <PageHeader title="Audit Logs" subtitle="Append-only record of every security-relevant action" icon={ScrollText} />
+      <PageHeader title="Audit Logs" subtitle="Append-only record of every security-relevant action" />
       <Card>
         {error && <p role="alert" className="text-danger">{error}</p>}
-        {loaded && !error && rows.length === 0 && <EmptyState icon={ScrollText} title="No audit events yet" />}
+        {loaded && !error && rows.length === 0 && <EmptyState title="No audit events yet" />}
         {rows.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>
@@ -68,7 +68,7 @@ export function AuditLogs() {
                     <td className={table.td}>
                       {Object.keys(r.details).length > 0 && (
                         <details>
-                          <summary className="cursor-pointer text-accent">view</summary>
+                          <summary className="cursor-pointer text-action-text">view</summary>
                           <pre className="mt-1 max-w-md overflow-x-auto rounded bg-canvas p-2 text-xs">{JSON.stringify(r.details, null, 2)}</pre>
                         </details>
                       )}
