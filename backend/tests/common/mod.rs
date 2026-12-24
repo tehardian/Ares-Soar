@@ -34,6 +34,15 @@ pub fn test_config() -> Config {
         ("VIRUSTOTAL_BASE_URL", format!("http://{intel}/vt")),
         ("OTX_BASE_URL", format!("http://{intel}/otx")),
         ("ABUSEIPDB_BASE_URL", format!("http://{intel}/abuse")),
+        ("THEHIVE_BASE_URL", format!("http://{intel}/hive")),
+        ("THEHIVE_API_KEY", "k-hive".to_string()),
+        ("CORTEX_BASE_URL", format!("http://{intel}/cortex")),
+        ("CORTEX_API_KEY", "k-cortex".to_string()),
+        ("CORTEX_ANALYZER_ID", "an-1".to_string()),
+        (
+            "SHUFFLE_WEBHOOK_URL",
+            format!("http://{intel}/shuffle/hook"),
+        ),
     ] {
         m.insert(k.into(), v);
     }
@@ -249,6 +258,39 @@ pub fn intel_mock() -> std::net::SocketAddr {
         axum::Json(json!({"pulse_info": {"count": n}, "country_name": "Netherlands", "asn": "AS1"}))
             .into_response()
     }
+    fn bearer(h: &HeaderMap, want: &str) -> bool {
+        key_ok(h, "authorization", &format!("Bearer {want}"))
+    }
+    async fn hive(
+        h: HeaderMap,
+        axum::Json(b): axum::Json<serde_json::Value>,
+    ) -> axum::response::Response {
+        if !bearer(&h, "k-hive") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        assert!(b["title"].as_str().unwrap().starts_with("[INC-"));
+        (
+            StatusCode::CREATED,
+            axum::Json(json!({"_id": "~4096", "number": 7})),
+        )
+            .into_response()
+    }
+    async fn cortex_run(h: HeaderMap, Path(an): Path<String>) -> axum::response::Response {
+        if !bearer(&h, "k-cortex") || an != "an-1" {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        axum::Json(json!({"id": "job-1", "status": "Waiting"})).into_response()
+    }
+    async fn cortex_wait(Path(job): Path<String>) -> axum::response::Response {
+        axum::Json(
+            json!({"id": job, "status": "Success", "report": {"summary": {"taxonomies": [
+            {"namespace": "Mock", "predicate": "Score", "value": "90", "level": "malicious"}]}}}),
+        )
+        .into_response()
+    }
+    async fn shuffle_hook() -> axum::response::Response {
+        axum::Json(json!({"success": true, "execution_id": "ex-1"})).into_response()
+    }
     *ADDR.get_or_init(|| {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.set_nonblocking(true).unwrap();
@@ -262,7 +304,17 @@ pub fn intel_mock() -> std::net::SocketAddr {
                     .route(
                         "/otx/api/v1/indicators/IPv4/{ip}/general",
                         axum::routing::get(otx),
-                    );
+                    )
+                    .route("/hive/api/v1/case", axum::routing::post(hive))
+                    .route(
+                        "/cortex/api/analyzer/{an}/run",
+                        axum::routing::post(cortex_run),
+                    )
+                    .route(
+                        "/cortex/api/job/{job}/waitreport",
+                        axum::routing::get(cortex_wait),
+                    )
+                    .route("/shuffle/hook", axum::routing::post(shuffle_hook));
                 let l = tokio::net::TcpListener::from_std(l).unwrap();
                 axum::serve(l, app).await.unwrap();
             });

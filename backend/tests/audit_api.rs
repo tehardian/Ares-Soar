@@ -60,7 +60,15 @@ async fn integration_status_follows_test_config() {
     let list = b.as_array().unwrap();
     assert_eq!(list.len(), 8);
     for i in list {
-        let on = ["wazuh", "virustotal", "otx", "abuseipdb"];
+        let on = [
+            "wazuh",
+            "virustotal",
+            "otx",
+            "abuseipdb",
+            "shuffle",
+            "thehive",
+            "cortex",
+        ];
         let want = if on.iter().any(|n| i["name"] == *n) {
             "configured"
         } else {

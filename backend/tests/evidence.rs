@@ -146,6 +146,6 @@ async fn summary_without_key_is_503_and_metrics_answer() {
 
     let (s, _, m) = send(&app, get_with("/api/metrics", &c)).await;
     assert_eq!(s, StatusCode::OK);
-    assert!(m["false_positive_rate"]["value"].is_null());
+    assert!(m["false_positive_rate"].get("definition").is_some());
     assert!(m["mttd_seconds"].get("n").is_some());
 }

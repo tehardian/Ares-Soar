@@ -19,6 +19,7 @@ use crate::events::{EventOut, db_err, len_in, limit_of, one_of};
 use crate::users::model::Role;
 
 const SEVERITIES: &[&str] = &["low", "medium", "high", "critical"];
+const DISPOSITIONS: &[&str] = &["true_positive", "false_positive", "benign"];
 const STATUSES: &[&str] = &["open", "investigating", "contained", "resolved", "closed"];
 const WRITERS: &[Role] = &[Role::Admin, Role::Analyst];
 
@@ -47,7 +48,7 @@ macro_rules! incident_select {
         "SELECT i.id, i.number, i.title, i.description, i.severity, i.status, i.confidence,
                 i.assignee_id, a.username::text AS assignee_username,
                 i.created_by, c.username::text AS created_by_username,
-                i.created_at, i.updated_at, i.resolved_at
+                i.created_at, i.updated_at, i.resolved_at, i.disposition
          FROM incidents i LEFT JOIN users a ON a.id = i.assignee_id JOIN users c ON c.id = i.created_by "
     };
 }
@@ -68,6 +69,7 @@ pub(crate) struct IncidentOut {
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     resolved_at: Option<DateTime<Utc>>,
+    disposition: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -144,7 +146,7 @@ pub(crate) async fn lock_open(
     id: Uuid,
 ) -> Result<Current, AppError> {
     let cur = sqlx::query_as::<_, Current>(
-        "SELECT status, severity, confidence, assignee_id, title FROM incidents WHERE id = $1 FOR UPDATE",
+        "SELECT status, severity, confidence, assignee_id, title, disposition FROM incidents WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -164,6 +166,7 @@ pub(crate) struct Current {
     confidence: Option<i16>,
     assignee_id: Option<Uuid>,
     title: String,
+    disposition: Option<String>,
 }
 
 /// Links events that exist; unknown ids → 400. Returns the ids newly linked.
@@ -291,6 +294,8 @@ struct PatchReq {
     #[serde(default, deserialize_with = "present")]
     assignee_id: Option<Option<Uuid>>,
     title: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    disposition: Option<Option<String>>,
 }
 
 async fn update(
@@ -378,11 +383,23 @@ async fn update(
         }
         None => cur.title.clone(),
     };
+    let disposition = match r.disposition.filter(|d| *d != cur.disposition) {
+        Some(d) => {
+            if let Some(v) = &d {
+                one_of("disposition", v, DISPOSITIONS)?;
+            }
+            let x = json!({ "old": cur.disposition, "new": d });
+            timeline(&mut tx, id, &caller, "disposition_changed", "", x.clone()).await?;
+            changes.insert("disposition".into(), x);
+            d
+        }
+        None => cur.disposition.clone(),
+    };
 
     if !changes.is_empty() {
         sqlx::query(
             "UPDATE incidents SET status = $1, severity = $2, confidence = $3, assignee_id = $4, title = $5,
-                    updated_at = now(),
+                    disposition = $7, updated_at = now(),
                     resolved_at = CASE WHEN $1 = 'resolved' AND status <> 'resolved' THEN now()
                                        WHEN $1 = 'investigating' THEN NULL
                                        ELSE resolved_at END
@@ -394,6 +411,7 @@ async fn update(
         .bind(assignee)
         .bind(&title)
         .bind(id)
+        .bind(&disposition)
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;

@@ -24,6 +24,9 @@ struct Row {
     executed: i64,
     passed: i64,
     rolled_back: i64,
+    rollback_failed: i64,
+    false_positive: i64,
+    dispositioned: i64,
 }
 
 async fn metrics(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
@@ -43,7 +46,10 @@ async fn metrics(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>,
             (SELECT count(*) FROM incidents WHERE resolved_at IS NOT NULL) AS mttr_n,
             (SELECT count(*) FROM response_actions WHERE executed_at IS NOT NULL) AS executed,
             (SELECT count(*) FROM response_actions WHERE status IN ('verified', 'rolled_back')) AS passed,
-            (SELECT count(*) FROM response_actions WHERE status = 'rolled_back') AS rolled_back",
+            (SELECT count(*) FROM response_actions WHERE status = 'rolled_back') AS rolled_back,
+            (SELECT count(*) FROM response_actions WHERE status = 'rollback_failed') AS rollback_failed,
+            (SELECT count(*) FROM incidents WHERE disposition = 'false_positive') AS false_positive,
+            (SELECT count(*) FROM incidents WHERE disposition IS NOT NULL) AS dispositioned",
     )
     .fetch_one(&st.db)
     .await
@@ -63,12 +69,13 @@ fn build(r: &Row) -> Value {
         "response_success_rate": { "value": rate(r.passed, r.executed), "n": r.executed,
             "definition": "executed actions whose verification passed",
             "reason": (r.executed == 0).then_some("no executed response actions") },
-        "rollbacks": { "value": r.rolled_back, "n": r.rolled_back,
-            "definition": "actions rolled back with verified removal",
-            "reason": "failed rollbacks are not recorded, so no success rate" },
-        "false_positive_rate": { "value": null, "n": 0,
-            "definition": "incidents closed as false positive",
-            "reason": "not measured: incidents have no false-positive disposition yet" },
+        "rollback_success_rate": { "value": rate(r.rolled_back, r.rolled_back + r.rollback_failed),
+            "n": r.rolled_back + r.rollback_failed,
+            "definition": "rolled-back actions whose removal was verified, of all actions with a rollback attempt",
+            "reason": (r.rolled_back + r.rollback_failed == 0).then_some("no rollbacks attempted") },
+        "false_positive_rate": { "value": rate(r.false_positive, r.dispositioned), "n": r.dispositioned,
+            "definition": "incidents given the false_positive disposition, of all incidents with a disposition",
+            "reason": (r.dispositioned == 0).then_some("no incident has a disposition yet") },
     })
 }
 
@@ -86,10 +93,15 @@ mod tests {
             executed: 0,
             passed: 0,
             rolled_back: 0,
+            rollback_failed: 0,
+            false_positive: 0,
+            dispositioned: 0,
         });
         assert!(v["mttd_seconds"]["value"].is_null());
         assert!(v["response_success_rate"]["value"].is_null());
         assert_eq!(v["mttr_seconds"]["reason"], "no resolved incidents");
+        assert!(v["rollback_success_rate"]["value"].is_null());
+        assert!(v["false_positive_rate"]["value"].is_null());
     }
 
     #[test]
@@ -102,8 +114,13 @@ mod tests {
             executed: 4,
             passed: 3,
             rolled_back: 1,
+            rollback_failed: 1,
+            false_positive: 1,
+            dispositioned: 4,
         });
         assert_eq!(v["response_success_rate"]["value"], 0.75);
         assert!(v["response_success_rate"]["reason"].is_null());
+        assert_eq!(v["rollback_success_rate"]["value"], 0.5);
+        assert_eq!(v["false_positive_rate"]["value"], 0.25);
     }
 }

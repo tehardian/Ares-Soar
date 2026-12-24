@@ -33,6 +33,7 @@ export type Incident = {
   created_at: string
   updated_at: string
   resolved_at: string | null
+  disposition: 'true_positive' | 'false_positive' | 'benign' | null
 }
 
 export type TimelineEntry = {
@@ -73,7 +74,7 @@ export function dur(seconds: number) {
 
 /** One measured value from /api/metrics: null with a reason when there is nothing to measure. */
 export type Measure = { value: number | null; n: number; definition: string; reason: string | null }
-export type Metrics = Record<'mttd_seconds' | 'mttr_seconds' | 'response_success_rate' | 'rollbacks' | 'false_positive_rate', Measure>
+export type Metrics = Record<'mttd_seconds' | 'mttr_seconds' | 'response_success_rate' | 'rollback_success_rate' | 'false_positive_rate', Measure>
 /** UTC, `2026-12-23 14:02:11Z`: the same string for every analyst, whatever their timezone. */
 export const when = (iso: string) => `${new Date(iso).toISOString().slice(0, 19).replace('T', ' ')}Z`
 

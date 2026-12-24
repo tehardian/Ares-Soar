@@ -6,6 +6,7 @@ import { useAuth } from '../auth'
 import { IncidentAnalysis } from './IncidentAnalysis'
 import { IncidentResponse } from './Response'
 import { IncidentEvidence } from './Evidence'
+import { IncidentConnectors } from './Connectors'
 import { Badge, Button, Card, EmptyState, SeverityMark, field, table } from '../ui'
 import {
   NEXT_STATUS, SEVERITIES, STATUS_TONE, incNo, when,
@@ -23,6 +24,7 @@ function describe(t: TimelineEntry) {
     case 'response': return 'response action'
     case 'evidence': return 'collected evidence'
     case 'ai_summary': return 'requested an AI summary'
+    case 'connector': return 'used a connector'
     case 'event_linked': return `linked event ${String(d.event_id).slice(0, 8)}`
     case 'assigned': return d.new ? 'changed the assignee' : 'unassigned the incident'
     default: return `${t.kind.replace('_changed', '')}: ${d.old ?? '—'} → ${d.new ?? '—'}`
@@ -128,6 +130,7 @@ export function IncidentDetail() {
             onChanged={load}
           />
           <IncidentEvidence id={inc.id} canWrite={canWrite} onChanged={load} />
+          <IncidentConnectors id={inc.id} ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]} canWrite={canWrite} onChanged={load} />
           <Card
             title="Timeline"
             action={canWrite && (
@@ -192,6 +195,17 @@ export function IncidentDetail() {
                   }}
                   aria-label="Confidence"
                 />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Disposition</dt>
+              <dd>
+                <select className={field} value={inc.disposition ?? ''} disabled={!canWrite || busy} onChange={(e) => patch({ disposition: e.target.value || null })} aria-label="Disposition">
+                  <option value="">not set</option>
+                  <option value="true_positive">true positive</option>
+                  <option value="false_positive">false positive</option>
+                  <option value="benign">benign</option>
+                </select>
               </dd>
             </div>
             {inc.resolved_at && <div><dt className="text-xs text-muted">Resolved</dt><dd className="tabular-nums">{when(inc.resolved_at)}</dd></div>}

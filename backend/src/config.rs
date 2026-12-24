@@ -37,6 +37,13 @@ pub struct IntegrationConfig {
     pub configured: bool,
 }
 
+/// An external service ARES calls: base URL (no trailing slash) and its API key.
+#[derive(Debug, Clone)]
+pub struct Endpoint {
+    pub base_url: String,
+    pub key: Secret,
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub app_env: AppEnv,
@@ -56,6 +63,12 @@ pub struct Config {
     pub encryption_key: Option<Secret>,
     /// Claude API key for AI-assisted summaries; None = not configured, nothing is sent.
     pub anthropic_api_key: Option<Secret>,
+    /// TheHive: incidents are exported as cases. None = not configured.
+    pub thehive: Option<Endpoint>,
+    /// Cortex and the analyzer id run on incident IPs. None = not configured.
+    pub cortex: Option<(Endpoint, String)>,
+    /// Shuffle workflow webhook (the URL is the credential). None = not configured.
+    pub shuffle_webhook_url: Option<Secret>,
 }
 
 #[derive(Debug, Clone)]
@@ -116,9 +129,12 @@ impl Config {
 
         let groups: [(&'static str, &[&str]); 8] = [
             ("wazuh", &["WAZUH_WEBHOOK_TOKEN"]),
-            ("shuffle", &["SHUFFLE_BASE_URL"]),
-            ("thehive", &["THEHIVE_BASE_URL"]),
-            ("cortex", &["CORTEX_BASE_URL"]),
+            ("shuffle", &["SHUFFLE_WEBHOOK_URL"]),
+            ("thehive", &["THEHIVE_BASE_URL", "THEHIVE_API_KEY"]),
+            (
+                "cortex",
+                &["CORTEX_BASE_URL", "CORTEX_API_KEY", "CORTEX_ANALYZER_ID"],
+            ),
             ("virustotal", &["VIRUSTOTAL_API_KEY"]),
             ("otx", &["OTX_API_KEY"]),
             ("abuseipdb", &["ABUSEIPDB_API_KEY"]),
@@ -165,6 +181,15 @@ impl Config {
             }
         };
 
+        let endpoint = |env: &str| {
+            Some(Endpoint {
+                base_url: get(&format!("{env}_BASE_URL"))?
+                    .trim_end_matches('/')
+                    .to_string(),
+                key: Secret(get(&format!("{env}_API_KEY"))?.to_string()),
+            })
+        };
+
         Ok(Config {
             app_env,
             host: parse(req("APP_HOST")?, "APP_HOST")?,
@@ -179,6 +204,9 @@ impl Config {
             intel,
             encryption_key,
             anthropic_api_key: get("ANTHROPIC_API_KEY").map(|k| Secret(k.to_string())),
+            thehive: endpoint("THEHIVE"),
+            cortex: endpoint("CORTEX").zip(get("CORTEX_ANALYZER_ID").map(str::to_string)),
+            shuffle_webhook_url: get("SHUFFLE_WEBHOOK_URL").map(|u| Secret(u.to_string())),
         })
     }
 }

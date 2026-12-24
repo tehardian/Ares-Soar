@@ -12,12 +12,14 @@ Plan and scope: [project.md](project.md).
 | 4 Intelligence | IP enrichment (VirusTotal, OTX, AbuseIPDB), ATT&CK mapping, explainable risk, and related events |
 | 5 Response | Dry-run `block-ip` playbook: policy check, target allowlist, approval by a second admin, verification, and rollback |
 | 6 Evidence & AI | Evidence registry: files hashed (SHA-256) at collection, re-verified on demand, append-only chain of custody, downloads served as opaque attachments. Optional AI summaries (`ANTHROPIC_API_KEY`, Claude Opus 5.5) recorded on the timeline as assistance, never evidence |
-| 7 Analytics | `GET /api/metrics`: MTTD, MTTR and response success measured from ARES records, each with its sample size, or null with the reason |
+| 7 Analytics | `GET /api/metrics`: MTTD, MTTR, response success, rollback success (failed rollbacks are recorded) and false-positive rate (from each incident's disposition), measured from ARES records with their sample size, or null with the reason |
+| Connectors | From an incident: export to TheHive as a case, run a Cortex analyzer on one of its IPs, or send it to a Shuffle workflow webhook. Each lands on the timeline and audit log; none runs a response action |
+| Inventory | Agents (hosts), Network Monitoring (IPs) and the Attack Graph, derived from ingested events |
 | Settings | Admins configure threat-intel keys on the Integrations page; keys are encrypted with `ENCRYPTION_KEY` and override `.env` |
 
 Specs for each phase are in [docs/superpowers/specs](docs/superpowers/specs). No response action
-touches a real system yet. Not built: Shuffle, TheHive and Cortex integrations, a false-positive
-disposition (so no false-positive rate), and recorded rollback failures (so no rollback success rate).
+touches a real system yet. Not built: Neo4j (relationship queries run fine in PostgreSQL so far) and
+real containment; the TheHive, Cortex and Shuffle connectors are tested against mocks only.
 
 ## Prerequisites (WSL2 Ubuntu 24.04)
 - Docker Engine with compose v2 (the distro's own engine, not Docker Desktop).

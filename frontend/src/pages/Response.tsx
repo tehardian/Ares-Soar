@@ -18,7 +18,7 @@ export type ResponseAction = {
 type AllowEntry = { id: number; target: string; note: string; created_by_username: string; created_at: string }
 
 const STATUS_TONE: Record<string, Tone> = {
-  pending_approval: 'warn', rejected: 'neutral', verified: 'ok', verification_failed: 'fail', rolled_back: 'action',
+  pending_approval: 'warn', rejected: 'neutral', verified: 'ok', verification_failed: 'fail', rolled_back: 'action', rollback_failed: 'fail',
 }
 
 /** A policy denial lists the checks that failed; other errors show their message. */
@@ -78,7 +78,7 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
                       <Button variant="ghost" disabled={busy} onClick={() => act(a, 'reject')}>Reject</Button>
                     </>
                   )}
-                  {a.status === 'verified' && user?.role === 'admin' && (
+                  {(a.status === 'verified' || a.status === 'rollback_failed') && user?.role === 'admin' && (
                     <Button variant="ghost" disabled={busy} onClick={() => act(a, 'rollback')}>Roll back</Button>
                   )}
                 </td>

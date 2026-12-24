@@ -29,6 +29,7 @@ const STATUSES: &[&str] = &[
     "verified",
     "verification_failed",
     "rolled_back",
+    "rollback_failed",
 ];
 
 pub fn router() -> Router<AppState> {
@@ -726,9 +727,9 @@ async fn rollback(
     let mut tx = st.db.begin().await.map_err(db_err)?;
     lock_incident(&mut tx, incident).await?;
     let (status, _) = lock_action(&mut tx, id).await?;
-    if status != "verified" {
+    if status != "verified" && status != "rollback_failed" {
         return Err(AppError::Conflict(format!(
-            "only a verified action can be rolled back; this one is {status}"
+            "only a verified action (or a failed rollback) can be rolled back; this one is {status}"
         )));
     }
     let ip = target.to_string();
@@ -746,24 +747,27 @@ async fn rollback(
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
-    if still {
-        return Err(AppError::Internal(anyhow::anyhow!(
-            "rollback verification failed for {id}"
-        )));
-    }
+    // A failed rollback is recorded (the block stays active) so rollback success can be measured.
+    let new_status = if still {
+        "rollback_failed"
+    } else {
+        "rolled_back"
+    };
     sqlx::query(
-        "UPDATE response_actions SET status = 'rolled_back', rolled_back_by = $2, rolled_back_at = now(),
+        "UPDATE response_actions SET status = $4, rolled_back_by = $2, rolled_back_at = now(),
                 verification = verification || $3
          WHERE id = $1",
     )
     .bind(id)
     .bind(caller.id)
-    .bind(json!({ "rollback": { "check": "simulated blocklist no longer holds the target", "passed": true, "checked_at": Utc::now() } }))
+    .bind(json!({ "rollback": { "check": "simulated blocklist no longer holds the target", "passed": !still, "checked_at": Utc::now() } }))
+    .bind(new_status)
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
-    let data = json!({ "action_id": id, "target": ip, "note": d.note.trim() });
-    let body = format!("rolled back block_ip on {ip} (verified removed)");
+    let data =
+        json!({ "action_id": id, "target": ip, "status": new_status, "note": d.note.trim() });
+    let body = format!("rollback of block_ip on {ip}: {new_status}");
     timeline(&mut tx, incident, &caller, "response", &body, data.clone()).await?;
     audit_row(
         &mut tx,
@@ -772,7 +776,11 @@ async fn rollback(
         "response_rolled_back",
         "response_action",
         id.to_string(),
-        Outcome::Success,
+        if still {
+            Outcome::Failure
+        } else {
+            Outcome::Success
+        },
         data,
     )
     .await?;

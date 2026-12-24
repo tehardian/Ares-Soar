@@ -8,6 +8,9 @@ import { INTEGRATION_LABEL, SEVERITIES, dur, type Integration, type Measure, typ
 const show = (m: Measure) => (m.value === null ? null : dur(m.value))
 const src = (label: string, m: Measure) => (m.value === null ? `${label} · ${m.reason}` : `${label} · measured over ${m.n} incident${m.n === 1 ? '' : 's'}`)
 
+const pct = (m: Measure) => (m.value === null ? null : `${Math.round(m.value * 100)}%`)
+const of = (label: string, m: Measure, unit: string) => (m.value === null ? `${label} · ${m.reason}` : `${label} · measured over ${m.n} ${unit}`)
+
 const view = (to: string) => <Link to={to} className="text-xs text-action-text hover:underline">View</Link>
 
 export function Overview() {
@@ -56,6 +59,13 @@ export function Overview() {
           <div className="grid grid-cols-2 gap-4">
             <Metric value={metrics && show(metrics.mttd_seconds)} source={metrics ? src('MTTD', metrics.mttd_seconds) : 'Unavailable'} />
             <Metric value={metrics && show(metrics.mttr_seconds)} source={metrics ? src('MTTR', metrics.mttr_seconds) : 'Unavailable'} />
+          </div>
+        </Card>
+        <Card title="Response quality" className="sm:col-span-2 xl:col-span-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Metric value={metrics && pct(metrics.response_success_rate)} source={metrics ? of('Response success', metrics.response_success_rate, 'executed actions') : 'Unavailable'} />
+            <Metric value={metrics && pct(metrics.rollback_success_rate)} source={metrics ? of('Rollback success', metrics.rollback_success_rate, 'rollbacks') : 'Unavailable'} />
+            <Metric value={metrics && pct(metrics.false_positive_rate)} source={metrics ? of('False positives', metrics.false_positive_rate, 'dispositioned incidents') : 'Unavailable'} />
           </div>
         </Card>
       </div>
