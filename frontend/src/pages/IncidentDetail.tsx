@@ -6,6 +6,7 @@ import { tr, trServer, trState } from '../i18n'
 import { useAuth } from '../auth'
 import { IncidentAnalysis } from './IncidentAnalysis'
 import { IncidentResponse } from './Response'
+import { IncidentPlaybooks } from './Playbooks'
 import { IncidentEvidence } from './Evidence'
 import { IncidentConnectors } from './Connectors'
 import { Badge, Button, Card, EmptyState, Heads, Loading, SeverityMark, field, label, table, ErrorNote } from '../ui'
@@ -26,6 +27,7 @@ function describe(t: TimelineEntry) {
     case 'response': return tr('response action')
     case 'evidence': return tr('collected evidence')
     case 'ai_summary': return tr('requested an AI summary')
+    case 'playbook': return tr('used a playbook')
     case 'connector': return tr('used a connector')
     case 'event_linked': return tr('linked event {id}', { id: String(d.event_id).slice(0, 8) })
     case 'assigned': return d.new ? tr('changed the assignee') : tr('unassigned the incident')
@@ -139,7 +141,7 @@ export function IncidentDetail() {
                     <span className="font-medium">{t.actor_username}</span> <span className="text-ink-2">{describe(t)}</span>
                     {t.kind === 'ai_summary' && <> <Badge tone="warn">{tr('AI assistance · not evidence')}</Badge></>}
                   </p>
-                  {t.body && <p className={`mt-1 whitespace-pre-wrap rounded-1 p-2 ${t.kind === 'ai_summary' ? 'border border-dashed border-line-2 bg-surface-1' : 'bg-surface-2'}`}>{t.body}</p>}
+                  {t.body && <p className={`mt-1 whitespace-pre-wrap rounded-1 p-2 ${t.kind === 'ai_summary' ? 'border border-dashed border-line-2 bg-surface-1' : 'bg-surface-2'}`}>{t.kind === 'playbook' ? trServer(t.body) : t.body}</p>}
                   <p className="text-xs text-ink-2 tabular-nums">{when(t.at)}</p>
                 </li>
               ))}
@@ -154,6 +156,7 @@ export function IncidentDetail() {
             )}
           </Card>
           <IncidentAnalysis id={inc.id} canWrite={canWrite} version={d.timeline.length} onChanged={load} />
+          <IncidentPlaybooks id={inc.id} canWrite={canWrite} version={d.timeline.length} onChanged={load} />
           <IncidentResponse
             id={inc.id}
             ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]}
