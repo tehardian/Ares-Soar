@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
+import { Sparkles, Trash2 } from 'lucide-react'
 import { ApiError, api } from '../api'
-import { tr, trState } from '../i18n'
+import { lang, tr, trServer, trState } from '../i18n'
 import { useAuth } from '../auth'
 import { Badge, Button, Card, DryRun, EmptyState, Heads, Loading, PageHeader, field, table, type Tone, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 
+type AiProposal = {
+  reason: string; confidence: 'low' | 'medium' | 'high'; model: string; destination: string
+  events: { id: string; title: string; occurred_at: string }[]
+}
+/** Where a proposal would send incident data; the same model writes summaries. */
+type Analyst = { configured: boolean; model?: string; destination?: string }
 type Check = { name: string; passed: boolean; detail: string }
 export type ResponseAction = {
   id: string; incident_id: string; incident_number: number; playbook: string; action: string; target: string
@@ -15,6 +21,7 @@ export type ResponseAction = {
   decided_by_username: string | null; decided_at: string | null; decision_note: string
   executed_at: string | null; result: { would_run?: string }; verification: { passed?: boolean; check?: string }
   rolled_back_by_username: string | null; rolled_back_at: string | null
+  ai_proposal: AiProposal | null
 }
 type AllowEntry = { id: number; target: string; note: string; created_by_username: string; created_at: string }
 
@@ -29,6 +36,24 @@ export function errText(e: unknown) {
     return tr('Policy denied: {checks}', { checks: checks.filter((c) => !c.passed).map((c) => `${c.name} (${c.detail})`).join('; ') })
   }
   return (e as Error).message
+}
+
+/** What the AI said, for the approver to judge. Always plain text. */
+function Proposal({ p }: { p: AiProposal }) {
+  return (
+    // Stays inside the screen on a phone, where the table around it scrolls sideways.
+    <div className="sticky left-3 max-w-[calc(100vw-5.75rem)] rounded-1 border border-dashed border-line-2 p-2">
+      <p className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
+        <Badge tone="warn">{tr('AI proposal · not evidence')}</Badge>
+        {tr("Model's own confidence: {level}", { level: trServer(p.confidence) })} · <span className="font-mono break-all">{p.model}</span>
+      </p>
+      <p className="mt-1 whitespace-pre-wrap break-words">{p.reason}</p>
+      <p className="mt-1 text-xs text-ink-2">{tr('Cited events')}:</p>
+      <ul className="list-disc pl-5 text-xs text-ink-2">
+        {p.events.map((e) => <li key={e.id} className="break-words">{e.title} · {when(e.occurred_at)}</li>)}
+      </ul>
+    </div>
+  )
 }
 
 /** Response actions with the buttons the caller's role allows. Approval is admin-only and four-eyes. */
@@ -60,7 +85,9 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
           <thead><tr><Heads cols={['Requested', ...(showIncident ? ['Incident' as const] : []), 'Action', 'Status', '']} /></tr></thead>
           <tbody>
             {items.map((a) => (
-              <tr key={a.id} className={table.tr}>
+              <Fragment key={a.id}>
+              {a.ai_proposal && <tr><td className={table.td} colSpan={showIncident ? 5 : 4}><Proposal p={a.ai_proposal} /></td></tr>}
+              <tr className={table.tr}>
                 <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">{tr('by {name}', { name: a.requested_by_username })}</span></td>
                 {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-action-text hover:underline">{incNo(a.incident_number)}</Link></td>}
                 <td className={`${table.td} max-w-64`}>
@@ -87,6 +114,7 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
                   )}
                 </td>
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -105,6 +133,30 @@ export function IncidentResponse({ id, ips, canWrite, version, onChanged }: { id
     api<{ items: ResponseAction[] }>(`/api/incidents/${id}/responses`).then((r) => setItems(r.items)).catch((e) => setError(e.message))
   }, [id])
   useEffect(load, [load, version])
+  const [analyst, setAnalyst] = useState<Analyst | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [none, setNone] = useState('')
+  const canAsk = canWrite && ips.length > 0
+  useEffect(() => {
+    if (canAsk) api<Analyst>('/api/summaries').then(setAnalyst).catch(() => setAnalyst(null))
+  }, [canAsk])
+
+  async function ask() {
+    setBusy(true)
+    setAsking(true)
+    setError('')
+    setNone('')
+    try {
+      const r = await api<{ action: ResponseAction | null; reason?: string }>(`/api/incidents/${id}/responses/propose`, { method: 'POST', body: JSON.stringify({ lang }) })
+      if (!r.action) setNone(r.reason ?? '')
+      onChanged()
+    } catch (err) {
+      setError(errText(err))
+    } finally {
+      setBusy(false)
+      setAsking(false)
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -130,6 +182,13 @@ export function IncidentResponse({ id, ips, canWrite, version, onChanged }: { id
           <Button variant="primary" type="submit" disabled={busy} className="whitespace-nowrap">{tr('Request block (dry run)')}</Button>
         </form>
       )}
+      {canAsk && analyst?.configured && (
+        <div className="mb-3">
+          <Button disabled={busy} onClick={ask}><Sparkles aria-hidden /> {asking ? tr('Working…') : tr('Ask AI for a proposal')}</Button>
+          <p className="mt-1 text-xs break-words text-ink-2">{tr('Sends this incident to {model} at {url}. The AI only proposes; a second person decides.', { model: analyst.model ?? '', url: analyst.destination ?? '' })}</p>
+        </div>
+      )}
+      {none && <p role="status" className="mb-3 rounded-1 border border-dashed border-line-2 p-2 whitespace-pre-wrap break-words">{tr('The AI proposes no action')}: {none}</p>}
       <div className="mb-3"><DryRun>{tr('Nothing outside ARES changes. Requires an allowlisted target and approval by a second admin; the result is verified before it counts.')}</DryRun></div>
       {error && <ErrorNote className="mb-2">{error}</ErrorNote>}
       {!items && !error && <Loading />}

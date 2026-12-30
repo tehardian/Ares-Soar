@@ -81,13 +81,20 @@ fn refusal_fallback(t: &Target) -> bool {
 }
 
 pub async fn ask(t: &Target, system: &str, prompt: String) -> Result<Answer, Failure> {
-    let a = match t.provider.as_str() {
+    let mut a = match t.provider.as_str() {
         "anthropic" => claude(t, system, prompt).await,
         _ => openai(t, system, prompt).await,
     }?;
     if a.text.is_empty() {
         return fail("the model returned no text");
     }
+    // The provider writes this name and ARES stores it, so it is kept short and printable.
+    a.model = a
+        .model
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect();
     Ok(a)
 }
 

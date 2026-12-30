@@ -81,6 +81,7 @@ pub fn router(state: AppState) -> Router {
         // A model call can take longer than 15 s; llm::CALL_TIMEOUT ends it before this does.
         .merge(
             crate::summary::router()
+                .merge(crate::proposals::router())
                 .merge(crate::llm_profiles::test_router())
                 .layer(RequestBodyLimitLayer::new(64 * 1024))
                 .layer(TimeoutLayer::with_status_code(

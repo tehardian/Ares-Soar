@@ -23,6 +23,7 @@ use crate::events::{db_err, len_in, limit_of, one_of};
 use crate::incidents::timeline;
 use crate::users::model::Role;
 
+const PLAYBOOK: &str = "block-ip";
 const STATUSES: &[&str] = &[
     "pending_approval",
     "rejected",
@@ -353,7 +354,7 @@ macro_rules! action_select {
                 host(a.target) AS target, a.mode, a.status, a.policy, a.requested_by,
                 r.username::text AS requested_by_username, a.requested_at,
                 d.username::text AS decided_by_username, a.decided_at, a.decision_note, a.executed_at,
-                a.result, a.verification, b.username::text AS rolled_back_by_username, a.rolled_back_at
+                a.result, a.verification, a.ai_proposal, b.username::text AS rolled_back_by_username, a.rolled_back_at
          FROM response_actions a JOIN incidents i ON i.id = a.incident_id
          JOIN users r ON r.id = a.requested_by
          LEFT JOIN users d ON d.id = a.decided_by LEFT JOIN users b ON b.id = a.rolled_back_by "
@@ -361,8 +362,8 @@ macro_rules! action_select {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct ActionOut {
-    id: Uuid,
+pub(crate) struct ActionOut {
+    pub id: Uuid,
     incident_id: Uuid,
     incident_number: i64,
     playbook: String,
@@ -380,6 +381,8 @@ struct ActionOut {
     executed_at: Option<DateTime<Utc>>,
     result: Value,
     verification: Value,
+    /// Set when the AI analyst proposed it.
+    ai_proposal: Option<Value>,
     rolled_back_by_username: Option<String>,
     rolled_back_at: Option<DateTime<Utc>>,
 }
@@ -450,38 +453,107 @@ async fn request(
     Json(r): Json<NewAction>,
 ) -> Result<Response, AppError> {
     caller.require(&[Role::Admin, Role::Analyst])?;
-    one_of("playbook", &r.playbook, &["block-ip"])?;
+    one_of("playbook", &r.playbook, &[PLAYBOOK])?;
     one_of("mode", r.mode.as_deref().unwrap_or("dry_run"), &["dry_run"])?;
     let target: IpAddr = r
         .target
         .trim()
         .parse()
         .map_err(|_| AppError::BadRequest("target must be an IP address".into()))?;
+    Ok(
+        match create(&st, &caller, client, incident, target, None).await? {
+            Created::Pending(out) => (StatusCode::CREATED, Json(out)).into_response(),
+            Created::Denied(res) => res,
+        },
+    )
+}
+
+/// The targets among `ips` that a request would be allowed to name now, or why there are none.
+/// Changes nothing; `create` checks again.
+pub(crate) async fn eligible(
+    st: &AppState,
+    incident: Uuid,
+    ips: &[IpAddr],
+) -> Result<Vec<IpAddr>, AppError> {
+    let none = |why: &str| Err(AppError::Conflict(why.into()));
     let mut tx = st.db.begin().await.map_err(db_err)?;
-    let checks = target_checks(&mut tx, &st, incident, target).await?;
+    crate::incidents::lock_open(&mut tx, incident).await?;
+    if ips.is_empty() {
+        return none("no linked event has an IP address, so there is nothing to block");
+    }
+    let mut listed = false;
+    let mut ok = Vec::new();
+    for ip in ips {
+        let checks = target_checks(&mut tx, st, incident, *ip).await?;
+        listed |= checks
+            .iter()
+            .any(|c| c.name == "target_allowlisted" && c.passed);
+        if checks.iter().any(|c| !c.passed) {
+            continue;
+        }
+        let active: bool = sqlx::query_scalar(
+            "SELECT exists(SELECT 1 FROM response_actions WHERE action = 'block_ip' AND target = $1::inet
+                           AND status IN ('pending_approval', 'verified', 'rollback_failed'))",
+        )
+        .bind(ip.to_string())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        if !active {
+            ok.push(*ip);
+        }
+    }
+    if !listed {
+        return none("no IP in this incident's first 200 events is in the target allowlist");
+    }
+    if ok.is_empty() {
+        return none("every allowlisted IP is protected or already has an active block");
+    }
+    Ok(ok)
+}
+
+pub(crate) enum Created {
+    Pending(Box<ActionOut>),
+    /// The policy said no; already audited.
+    Denied(Response),
+}
+
+/// Policy checks, then a pending request with its timeline and audit rows. The only way in, for
+/// people and for AI proposals (`ai` set). `caller` is the requester either way.
+pub(crate) async fn create(
+    st: &AppState,
+    caller: &AuthUser,
+    client: IpAddr,
+    incident: Uuid,
+    target: IpAddr,
+    ai: Option<Value>,
+) -> Result<Created, AppError> {
+    let mut tx = st.db.begin().await.map_err(db_err)?;
+    let checks = target_checks(&mut tx, st, incident, target).await?;
     if checks.iter().any(|c| !c.passed) {
         drop(tx);
-        let details = json!({ "stage": "request", "playbook": r.playbook, "target": target.to_string(), "checks": checks });
+        let details = json!({ "stage": "request", "playbook": PLAYBOOK, "ai": ai.is_some(), "target": target.to_string(), "checks": checks });
         audit_denied(
-            &st,
-            &caller,
+            st,
+            caller,
             client,
             "incident",
             incident.to_string(),
             details,
         )
         .await?;
-        return Ok(denied(&checks));
+        return Ok(Created::Denied(denied(&checks)));
     }
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO response_actions (incident_id, playbook, action, target, mode, status, policy, requested_by)
-         VALUES ($1, $2, 'block_ip', $3::inet, 'dry_run', 'pending_approval', $4, $5) RETURNING id",
+        "INSERT INTO response_actions (incident_id, playbook, action, target, mode, status, policy, requested_by, ai_proposal)
+         VALUES ($1, $2, 'block_ip', $3::inet, 'dry_run', 'pending_approval', $4, $5, $6) RETURNING id",
     )
     .bind(incident)
-    .bind(&r.playbook)
+    .bind(PLAYBOOK)
     .bind(target.to_string())
     .bind(json!({ "request": checks }))
     .bind(caller.id)
+    .bind(&ai)
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| match e.as_database_error() {
@@ -490,12 +562,17 @@ async fn request(
         }
         _ => db_err(e),
     })?;
-    let data = json!({ "action_id": id, "action": "block_ip", "target": target.to_string(), "mode": "dry_run" });
-    let body = format!("requested block_ip on {target} (dry run), awaiting approval");
-    timeline(&mut tx, incident, &caller, "response", &body, data.clone()).await?;
+    let mut data = json!({ "action_id": id, "action": "block_ip", "target": target.to_string(), "mode": "dry_run" });
+    let mut body = format!("requested block_ip on {target} (dry run), awaiting approval");
+    if let Some(p) = ai {
+        let reason = p["reason"].as_str().unwrap_or_default();
+        body = format!("AI proposed block_ip on {target} (dry run), awaiting approval: {reason}");
+        data["ai_proposal"] = p;
+    }
+    timeline(&mut tx, incident, caller, "response", &body, data.clone()).await?;
     audit_row(
         &mut tx,
-        &caller,
+        caller,
         client,
         "response_requested",
         "response_action",
@@ -506,7 +583,7 @@ async fn request(
     .await?;
     let out = one(&mut tx, id).await?;
     tx.commit().await.map_err(db_err)?;
-    Ok((StatusCode::CREATED, Json(out)).into_response())
+    Ok(Created::Pending(Box::new(out)))
 }
 
 #[derive(Deserialize, Default)]

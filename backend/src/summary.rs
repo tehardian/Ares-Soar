@@ -35,7 +35,7 @@ pub fn router() -> Router<AppState> {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct Entry {
+pub(crate) struct Entry {
     at: DateTime<Utc>,
     actor_username: String,
     kind: String,
@@ -43,16 +43,66 @@ struct Entry {
 }
 
 #[derive(Serialize, sqlx::FromRow)]
-struct Ev {
-    occurred_at: DateTime<Utc>,
-    source: String,
-    severity: String,
-    category: String,
-    title: String,
-    host: Option<String>,
-    src_ip: Option<String>,
-    dst_ip: Option<String>,
-    username: Option<String>,
+pub(crate) struct Ev {
+    #[serde(skip)]
+    pub id: Uuid,
+    pub occurred_at: DateTime<Utc>,
+    pub source: String,
+    pub severity: String,
+    pub category: String,
+    pub title: String,
+    pub host: Option<String>,
+    pub src_ip: Option<String>,
+    pub dst_ip: Option<String>,
+    pub username: Option<String>,
+}
+
+/// The model in use, or why there is none.
+pub(crate) async fn ready_target(st: &AppState) -> Result<llm::Target, AppError> {
+    match active(st).await? {
+        Active::Ready(t) => Ok(t),
+        Active::Broken { reason, .. } => Err(AppError::Unavailable(reason)),
+        Active::None => Err(AppError::Unavailable(
+            "AI analyst not configured: an admin adds a profile on the AI Security Analyst page",
+        )),
+    }
+}
+
+/// What a model is told about an incident. Earlier AI text is left out.
+pub(crate) struct Context {
+    pub incident: Value,
+    pub timeline: Vec<Entry>,
+    pub events: Vec<Ev>,
+}
+
+pub(crate) async fn context(st: &AppState, id: Uuid) -> Result<Context, AppError> {
+    let mut conn = st.db.acquire().await.map_err(db_err)?;
+    let incident = json!(fetch(&mut conn, id).await?);
+    let mut timeline = sqlx::query_as::<_, Entry>(
+        "SELECT at, actor_username, kind, body FROM incident_timeline
+         WHERE incident_id = $1 AND kind <> 'ai_summary' AND NOT data ? 'ai_proposal'
+         ORDER BY id DESC LIMIT 100",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    timeline.reverse();
+    let events = sqlx::query_as::<_, Ev>(
+        "SELECT e.id, e.occurred_at, e.source, e.severity, e.category, e.title, e.host,
+                host(e.src_ip) AS src_ip, host(e.dst_ip) AS dst_ip, e.username
+         FROM incident_events ie JOIN events e ON e.id = ie.event_id
+         WHERE ie.incident_id = $1 ORDER BY e.occurred_at LIMIT 200",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    Ok(Context {
+        incident,
+        timeline,
+        events,
+    })
 }
 
 async fn summarize(
@@ -62,38 +112,12 @@ async fn summarize(
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     caller.require(&[Role::Admin, Role::Analyst])?;
-    let target = match active(&st).await? {
-        Active::Ready(t) => t,
-        Active::Broken { reason, .. } => return Err(AppError::Unavailable(reason)),
-        Active::None => {
-            return Err(AppError::Unavailable(
-                "AI analyst not configured: an admin adds a profile on the AI Security Analyst page",
-            ));
-        }
-    };
-
-    let mut conn = st.db.acquire().await.map_err(db_err)?;
-    let incident = fetch(&mut conn, id).await?;
-    let mut entries = sqlx::query_as::<_, Entry>(
-        "SELECT at, actor_username, kind, body FROM incident_timeline
-         WHERE incident_id = $1 AND kind <> 'ai_summary' ORDER BY id DESC LIMIT 100",
-    )
-    .bind(id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
-    entries.reverse();
-    let events = sqlx::query_as::<_, Ev>(
-        "SELECT e.occurred_at, e.source, e.severity, e.category, e.title, e.host,
-                e.src_ip::text AS src_ip, e.dst_ip::text AS dst_ip, e.username
-         FROM incident_events ie JOIN events e ON e.id = ie.event_id
-         WHERE ie.incident_id = $1 ORDER BY e.occurred_at LIMIT 200",
-    )
-    .bind(id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(db_err)?;
-    drop(conn);
+    let target = ready_target(&st).await?;
+    let Context {
+        incident,
+        timeline: entries,
+        events,
+    } = context(&st, id).await?;
 
     let data = json!({ "incident": incident, "timeline": entries, "linked_events": events });
     let prompt = format!("<incident_data>\n{data}\n</incident_data>");
