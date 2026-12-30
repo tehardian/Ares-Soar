@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { tr, trServer, trState } from '../i18n'
 import { useReady } from '../Layout'
 import { Badge, Card, EmptyState, Loading, Metric, PageHeader, SeverityMark, StatusDot, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, SEVERITIES, dur, type Integration, type Measure, type Metrics, type Severity } from '../soc'
 
 const show = (m: Measure) => (m.value === null ? null : dur(m.value))
-const src = (label: string, m: Measure) => (m.value === null ? `${label} · ${m.reason}` : `${label} · measured over ${m.n} incident${m.n === 1 ? '' : 's'}`)
 
 const pct = (m: Measure) => (m.value === null ? null : `${Math.round(m.value * 100)}%`)
-const of = (label: string, m: Measure, unit: string) => (m.value === null ? `${label} · ${m.reason}` : `${label} · measured over ${m.n} ${unit}`)
+const of = (label: string, m: Measure, unit: string) =>
+  m.value === null ? `${label} · ${trServer(m.reason ?? '')}` : tr('{label} · measured over {n} {unit}', { label, n: m.n, unit })
+const src = (label: string, m: Measure) => of(label, m, m.n === 1 ? tr('incident') : tr('incidents'))
 
-const view = (to: string) => <Link to={to} className="text-xs text-action-text hover:underline">View</Link>
+const view = (to: string) => <Link to={to} className="text-xs text-action-text hover:underline">{tr('View')}</Link>
 
 /** Why a value is missing: undefined = still loading, null = the request failed. */
-const missing = (v: null | undefined) => (v === undefined ? 'Loading…' : 'Unavailable · request failed')
+const missing = (v: null | undefined) => (v === undefined ? tr('Loading…') : tr('Unavailable · request failed'))
 
 export function Overview() {
   const ready = useReady()
@@ -38,24 +40,24 @@ export function Overview() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Overview" subtitle="Platform status at a glance" />
+      <PageHeader title={tr('Overview')} subtitle={tr('Platform status at a glance')} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card title="Readiness">
+        <Card title={tr('Readiness')}>
           <div className="flex items-center gap-3">
             <StatusDot ok={ready.ok} />
             <span className="font-medium">{ready.detail}</span>
           </div>
         </Card>
-        <Card title="Open incidents" action={view('/incidents')}>
-          <Metric value={openTotal ?? null} source={open ? 'Measured · incidents not resolved or closed' : missing(open)} />
+        <Card title={tr('Open incidents')} action={view('/incidents')}>
+          <Metric value={openTotal ?? null} source={open ? tr('Measured · incidents not resolved or closed') : missing(open)} />
           {open && (
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
-              {SEVERITIES.map((s) => <SeverityMark key={s} level={s}>{open[s]} {s}</SeverityMark>)}
+              {SEVERITIES.map((s) => <SeverityMark key={s} level={s}>{open[s]} {trServer(s)}</SeverityMark>)}
             </div>
           )}
         </Card>
-        <Card title="Events received (24h)" action={view('/live')}>
-          <Metric value={events24h ?? null} source={events24h == null ? missing(events24h) : 'Measured · all sources, including Wazuh'} />
+        <Card title={tr('Events received (24h)')} action={view('/live')}>
+          <Metric value={events24h ?? null} source={events24h == null ? missing(events24h) : tr('Measured · all sources, including Wazuh')} />
         </Card>
         {/* No fabricated numbers: each value names its sample size, or why there is none. */}
         <Card title="MTTD / MTTR">
@@ -64,25 +66,25 @@ export function Overview() {
             <Metric value={metrics ? show(metrics.mttr_seconds) : null} source={metrics ? src('MTTR', metrics.mttr_seconds) : missing(metrics)} />
           </div>
         </Card>
-        <Card title="Response quality" className="sm:col-span-2 xl:col-span-4">
+        <Card title={tr('Response quality')} className="sm:col-span-2 xl:col-span-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Metric value={metrics ? pct(metrics.response_success_rate) : null} source={metrics ? of('Response success', metrics.response_success_rate, 'executed actions') : missing(metrics)} />
-            <Metric value={metrics ? pct(metrics.rollback_success_rate) : null} source={metrics ? of('Rollback success', metrics.rollback_success_rate, 'rollbacks') : missing(metrics)} />
-            <Metric value={metrics ? pct(metrics.false_positive_rate) : null} source={metrics ? of('False positives', metrics.false_positive_rate, 'dispositioned incidents') : missing(metrics)} />
+            <Metric value={metrics ? pct(metrics.response_success_rate) : null} source={metrics ? of(tr('Response success'), metrics.response_success_rate, tr('executed actions')) : missing(metrics)} />
+            <Metric value={metrics ? pct(metrics.rollback_success_rate) : null} source={metrics ? of(tr('Rollback success'), metrics.rollback_success_rate, tr('rollbacks')) : missing(metrics)} />
+            <Metric value={metrics ? pct(metrics.false_positive_rate) : null} source={metrics ? of(tr('False positives'), metrics.false_positive_rate, tr('dispositioned incidents')) : missing(metrics)} />
           </div>
         </Card>
       </div>
 
-      <Card title="Integrations" action={view('/integrations')}>
+      <Card title={tr('Integrations')} action={view('/integrations')}>
         {error && <ErrorNote>{error}</ErrorNote>}
         {!integrations && !error && <Loading />}
-        {integrations?.length === 0 && <EmptyState title="No integrations defined" />}
+        {integrations?.length === 0 && <EmptyState title={tr('No integrations defined')} />}
         {integrations && integrations.length > 0 && (
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {integrations.map((i) => (
               <li key={i.name} className="flex items-center justify-between rounded-1 border border-line-1 bg-surface-2 px-3 py-2">
                 <span className="font-medium">{INTEGRATION_LABEL[i.name] ?? i.name}</span>
-                <Badge tone={i.status === 'configured' ? 'signal' : 'neutral'}>{i.status.replace('_', ' ')}</Badge>
+                <Badge tone={i.status === 'configured' ? 'signal' : 'neutral'}>{trState(i.status)}</Badge>
               </li>
             ))}
           </ul>

@@ -57,6 +57,46 @@
   --shadow-pop: 0 12px 32px rgba(2, 4, 10, 0.6);
 }
 
+/* Light theme: the same tokens on paper. Text keeps 4.5:1 and control borders 3:1 on every surface they sit on. */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --color-surface-0: #edf1f7;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f5f7fb;
+  --color-surface-3: #e4eaf3;
+
+  --color-line-1: #d3dbe8;
+  --color-line-2: #70809c;
+
+  --color-ink-1: #111a2c;
+  --color-ink-2: #46556f;
+  --color-ink-3: #58677f;
+
+  --color-action: #2458d6;
+  --color-action-hover: #1b49b8;
+  --color-action-text: #1e4dc0;
+  --color-action-tint: #2458d61a;
+
+  --color-signal: #0a6678;
+  --color-signal-tint: #0a66781a;
+
+  --color-sev-critical: #b81a34;
+  --color-sev-critical-tint: #b81a3414;
+  --color-sev-high: #9c4405;
+  --color-sev-high-tint: #9c440514;
+  --color-sev-medium: #765400;
+  --color-sev-medium-tint: #b9860024;
+  --color-sev-low: #46609a;
+  --color-sev-info: #58677f;
+
+  --color-state-ok: #0c6843;
+  --color-state-ok-tint: #0c684317;
+  --color-dry-run: #70809c;
+
+  --shadow-pop: 0 12px 32px rgba(17, 26, 44, 0.18);
+}
+
 @layer base {
   html {
     @apply bg-surface-0 text-ink-1 font-sans antialiased;

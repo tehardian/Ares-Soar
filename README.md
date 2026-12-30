@@ -16,6 +16,7 @@ Plan and scope: [project.md](project.md).
 | Connectors | From an incident: export to TheHive as a case, run a Cortex analyzer on one of its IPs, or send it to a Shuffle workflow webhook. Each lands on the timeline and audit log; none runs a response action |
 | Inventory | Agents (hosts), Network Monitoring (IPs) and the Attack Graph, derived from ingested events |
 | Settings | Admins configure threat-intel keys on the Integrations page; keys are encrypted with `ENCRYPTION_KEY` and override `.env` |
+| Appearance | Dark (default) or light theme, and English (default) or Bahasa Indonesia, from the top bar, the sign-in page or Settings; stored per browser. Translations are in `frontend/src/i18n.ts` |
 
 Specs for each phase are in [docs/superpowers/specs](docs/superpowers/specs). No response action
 touches a real system yet. Not built: Neo4j (relationship queries run fine in PostgreSQL so far) and

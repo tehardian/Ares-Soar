@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Check, X } from 'lucide-react'
+import { tr, trServer, type Key } from './i18n'
 
 /*
  * ARES SOAR components. Rules live in the "ARES SOAR" design system artifact:
@@ -88,7 +89,7 @@ export function SeverityMark({ level, children }: { level: SeverityLevel; childr
           <i key={h} className={`w-[3px] rounded-[1px] ${h} ${i < s.bars ? 'bg-current' : 'bg-line-1'}`} />
         ))}
       </span>
-      {children ?? level}
+      {children ?? trServer(level)}
     </span>
   )
 }
@@ -97,7 +98,7 @@ export function SeverityMark({ level, children }: { level: SeverityLevel; childr
 export function DryRun({ children }: { children?: ReactNode }) {
   const tag = (
     <span className="shrink-0 border border-dry-run bg-surface-0 px-1.5 py-px font-mono text-[11px] leading-4 font-medium tracking-[0.06em] text-ink-1 uppercase">
-      Dry run
+      {tr('Dry run')}
     </span>
   )
   if (!children) return tag
@@ -187,7 +188,7 @@ export function FileButton({ onPick, busy = false, children }: { onPick: (file: 
 
 /** Shown until the first response arrives, so a table never looks empty while it loads. */
 export function Loading() {
-  return <p role="status" className="px-4 py-8 text-center text-ink-2">Loading…</p>
+  return <p role="status" className="px-4 py-8 text-center text-ink-2">{tr('Loading…')}</p>
 }
 
 /** Square health indicator. Never shown without a label; never animated. null = unknown or checking. */
@@ -207,6 +208,11 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
       {actions && <div className="flex gap-2">{actions}</div>}
     </div>
   )
+}
+
+/** Header cells of a table, translated. An empty string is a column without a name. */
+export function Heads({ cols }: { cols: (Key | '')[] }) {
+  return cols.map((h) => <th key={h} className={table.th}>{h && tr(h)}</th>)
 }
 
 /** Table classes, kept as strings so pages stay plain <table> markup. Machine values: `table.mono`. */

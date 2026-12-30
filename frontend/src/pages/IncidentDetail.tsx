@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, MessageSquare } from 'lucide-react'
 import { api } from '../api'
+import { tr, trServer, trState } from '../i18n'
 import { useAuth } from '../auth'
 import { IncidentAnalysis } from './IncidentAnalysis'
 import { IncidentResponse } from './Response'
 import { IncidentEvidence } from './Evidence'
 import { IncidentConnectors } from './Connectors'
-import { Badge, Button, Card, EmptyState, Loading, SeverityMark, field, label, table, ErrorNote } from '../ui'
+import { Badge, Button, Card, EmptyState, Heads, Loading, SeverityMark, field, label, table, ErrorNote } from '../ui'
 import {
   NEXT_STATUS, SEVERITIES, STATUS_TONE, incNo, when,
   type EventRow, type Incident, type Severity, type Status, type TimelineEntry,
@@ -16,18 +17,19 @@ import {
 type Detail = { incident: Incident; events: EventRow[]; timeline: TimelineEntry[] }
 
 function describe(t: TimelineEntry) {
+  const val = (v: unknown) => (v == null ? '—' : t.kind === 'title_changed' ? String(v) : trState(String(v)))
   const d = t.data as { old?: unknown; new?: unknown; event_id?: string }
   switch (t.kind) {
-    case 'created': return 'created the incident'
-    case 'comment': return 'commented'
-    case 'enriched': return 'ran threat-intel enrichment'
-    case 'response': return 'response action'
-    case 'evidence': return 'collected evidence'
-    case 'ai_summary': return 'requested an AI summary'
-    case 'connector': return 'used a connector'
-    case 'event_linked': return `linked event ${String(d.event_id).slice(0, 8)}`
-    case 'assigned': return d.new ? 'changed the assignee' : 'unassigned the incident'
-    default: return `${t.kind.replace('_changed', '')}: ${d.old ?? '—'} → ${d.new ?? '—'}`
+    case 'created': return tr('created the incident')
+    case 'comment': return tr('commented')
+    case 'enriched': return tr('ran threat-intel enrichment')
+    case 'response': return tr('response action')
+    case 'evidence': return tr('collected evidence')
+    case 'ai_summary': return tr('requested an AI summary')
+    case 'connector': return tr('used a connector')
+    case 'event_linked': return tr('linked event {id}', { id: String(d.event_id).slice(0, 8) })
+    case 'assigned': return d.new ? tr('changed the assignee') : tr('unassigned the incident')
+    default: return `${trState(t.kind.replace('_changed', ''))}: ${val(d.old)} → ${val(d.new)}`
   }
 }
 
@@ -70,7 +72,7 @@ export function IncidentDetail() {
   return (
     <div className="space-y-4">
       <Link to="/incidents" className="inline-flex items-center gap-1 text-ink-2 hover:text-ink-1">
-        <ArrowLeft className="size-4" aria-hidden /> Incidents
+        <ArrowLeft className="size-4" aria-hidden /> {tr('Incidents')}
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -78,9 +80,9 @@ export function IncidentDetail() {
           <h1 className="text-xl font-semibold tracking-tight">{inc.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <SeverityMark level={inc.severity} />
-            <Badge tone={STATUS_TONE[inc.status]}>{inc.status}</Badge>
+            <Badge tone={STATUS_TONE[inc.status]}>{trServer(inc.status)}</Badge>
             <span className="text-xs text-ink-2">
-              confidence {inc.confidence ?? '—'} · opened by {inc.created_by_username} · {when(inc.created_at)}
+              {tr('confidence')} {inc.confidence ?? '—'} · {tr('opened by')} {inc.created_by_username} · {when(inc.created_at)}
             </span>
           </div>
         </div>
@@ -88,7 +90,7 @@ export function IncidentDetail() {
           <div className="flex flex-wrap gap-2">
             {NEXT_STATUS[inc.status].map((s: Status) => (
               <Button key={s} disabled={busy} onClick={() => patch({ status: s })}>
-                {s === 'investigating' && inc.status === 'resolved' ? 'Reopen' : `Mark ${s}`}
+                {s === 'investigating' && inc.status === 'resolved' ? tr('Reopen') : tr('Mark {status}', { status: trServer(s) })}
               </Button>
             ))}
           </div>
@@ -98,14 +100,14 @@ export function IncidentDetail() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-4">
-          {inc.description && <Card title="Description"><p className="whitespace-pre-wrap">{inc.description}</p></Card>}
-          <Card title="Linked events">
+          {inc.description && <Card title={tr('Description')}><p className="whitespace-pre-wrap">{inc.description}</p></Card>}
+          <Card title={tr('Linked events')}>
             {d.events.length === 0 ? (
-              <EmptyState title="No linked events" hint="Link events from Live Monitoring." />
+              <EmptyState title={tr('No linked events')} hint={tr('Link events from Live Monitoring.')} />
             ) : (
               <div className={table.wrap}>
                 <table className={table.table}>
-                  <thead><tr>{['Occurred', 'Source', 'Severity', 'Title', 'Host'].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
+                  <thead><tr><Heads cols={['Occurred', 'Source', 'Severity', 'Title', 'Host']} /></tr></thead>
                   <tbody>
                     {d.events.map((e) => (
                       <tr key={e.id} className={table.tr}>
@@ -122,10 +124,10 @@ export function IncidentDetail() {
             )}
           </Card>
           <Card
-            title="Timeline"
+            title={tr('Timeline')}
             action={canWrite && (
               <Button disabled={busy} onClick={() => act(() => api(`/api/incidents/${id}/summary`, { method: 'POST', body: '{}' }))}>
-                {busy ? 'Working…' : 'Summarize with AI'}
+                {busy ? tr('Working…') : tr('Summarize with AI')}
               </Button>
             )}
           >
@@ -135,7 +137,7 @@ export function IncidentDetail() {
                   <span className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-signal" aria-hidden />
                   <p>
                     <span className="font-medium">{t.actor_username}</span> <span className="text-ink-2">{describe(t)}</span>
-                    {t.kind === 'ai_summary' && <> <Badge tone="warn">AI assistance · not evidence</Badge></>}
+                    {t.kind === 'ai_summary' && <> <Badge tone="warn">{tr('AI assistance · not evidence')}</Badge></>}
                   </p>
                   {t.body && <p className={`mt-1 whitespace-pre-wrap rounded-1 p-2 ${t.kind === 'ai_summary' ? 'border border-dashed border-line-2 bg-surface-1' : 'bg-surface-2'}`}>{t.body}</p>}
                   <p className="text-xs text-ink-2 tabular-nums">{when(t.at)}</p>
@@ -144,9 +146,9 @@ export function IncidentDetail() {
             </ol>
             {canWrite && (
               <form onSubmit={addComment} className="mt-4 flex gap-2">
-                <input className={field} placeholder="Add a comment…" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={5000} aria-label="Comment" />
+                <input className={field} placeholder={tr('Add a comment…')} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={5000} aria-label={tr('Comment')} />
                 <Button type="submit" disabled={busy || !comment.trim()}>
-                  <MessageSquare className="size-4" aria-hidden /> Post
+                  <MessageSquare className="size-4" aria-hidden /> {tr('Post')}
                 </Button>
               </form>
             )}
@@ -163,29 +165,29 @@ export function IncidentDetail() {
           <IncidentConnectors id={inc.id} ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]} canWrite={canWrite} onChanged={load} />
         </div>
 
-        <Card title="Details" className="h-fit">
+        <Card title={tr('Details')} className="h-fit">
           <dl className="space-y-3">
             <div>
-              <dt className={label}>Assignee</dt>
+              <dt className={label}>{tr('Assignee')}</dt>
               <dd className="flex items-center justify-between gap-2">
-                <span>{inc.assignee_username ?? 'Unassigned'}</span>
+                <span>{inc.assignee_username ?? tr('Unassigned')}</span>
                 {canWrite && (inc.assignee_id === user?.id ? (
-                  <Button variant="ghost" disabled={busy} onClick={() => patch({ assignee_id: null })}>Unassign</Button>
+                  <Button variant="ghost" disabled={busy} onClick={() => patch({ assignee_id: null })}>{tr('Unassign')}</Button>
                 ) : (
-                  <Button variant="ghost" disabled={busy} onClick={() => patch({ assignee_id: user?.id })}>Assign to me</Button>
+                  <Button variant="ghost" disabled={busy} onClick={() => patch({ assignee_id: user?.id })}>{tr('Assign to me')}</Button>
                 ))}
               </dd>
             </div>
             <div>
-              <dt className={label}>Severity</dt>
+              <dt className={label}>{tr('Severity')}</dt>
               <dd>
-                <select className={field} value={inc.severity} disabled={!canWrite || busy} onChange={(e) => patch({ severity: e.target.value as Severity })} aria-label="Severity">
-                  {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
+                <select className={field} value={inc.severity} disabled={!canWrite || busy} onChange={(e) => patch({ severity: e.target.value as Severity })} aria-label={tr('Severity')}>
+                  {SEVERITIES.map((s) => <option key={s} value={s}>{trServer(s)}</option>)}
                 </select>
               </dd>
             </div>
             <div>
-              <dt className={label}>Confidence (0–100)</dt>
+              <dt className={label}>{tr('Confidence (0–100)')}</dt>
               <dd>
                 <input
                   type="number" min={0} max={100} className={field} disabled={!canWrite || busy} defaultValue={inc.confidence ?? ''} key={inc.updated_at}
@@ -193,22 +195,22 @@ export function IncidentDetail() {
                     const v = e.target.value === '' ? null : Number(e.target.value)
                     if (v !== inc.confidence) patch({ confidence: v })
                   }}
-                  aria-label="Confidence"
+                  aria-label={tr('Confidence')}
                 />
               </dd>
             </div>
             <div>
-              <dt className={label}>Disposition</dt>
+              <dt className={label}>{tr('Disposition')}</dt>
               <dd>
-                <select className={field} value={inc.disposition ?? ''} disabled={!canWrite || busy} onChange={(e) => patch({ disposition: e.target.value || null })} aria-label="Disposition">
-                  <option value="">not set</option>
-                  <option value="true_positive">true positive</option>
-                  <option value="false_positive">false positive</option>
-                  <option value="benign">benign</option>
+                <select className={field} value={inc.disposition ?? ''} disabled={!canWrite || busy} onChange={(e) => patch({ disposition: e.target.value || null })} aria-label={tr('Disposition')}>
+                  <option value="">{tr('not set')}</option>
+                  <option value="true_positive">{tr('true positive')}</option>
+                  <option value="false_positive">{tr('false positive')}</option>
+                  <option value="benign">{tr('benign')}</option>
                 </select>
               </dd>
             </div>
-            {inc.resolved_at && <div><dt className={label}>Resolved</dt><dd className="tabular-nums">{when(inc.resolved_at)}</dd></div>}
+            {inc.resolved_at && <div><dt className={label}>{tr('Resolved')}</dt><dd className="tabular-nums">{when(inc.resolved_at)}</dd></div>}
           </dl>
         </Card>
       </div>

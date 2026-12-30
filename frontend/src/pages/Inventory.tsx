@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { Badge, Card, DryRun, EmptyState, Loading, PageHeader, SeverityMark, table, type SeverityLevel, ErrorNote } from '../ui'
+import { tr } from '../i18n'
+import { Badge, Card, DryRun, EmptyState, Heads, Loading, PageHeader, SeverityMark, table, type SeverityLevel, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 
 function useList<T>(path: string, key: string) {
@@ -13,27 +14,23 @@ function useList<T>(path: string, key: string) {
   return { items, error }
 }
 
-function Head({ cols }: { cols: string[] }) {
-  return <thead><tr>{cols.map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
-}
-
 type Host = { host: string; events: number; incidents: number; sources: string[]; worst_severity: SeverityLevel; first_seen: string; last_seen: string }
 
 export function Agents() {
   const { items, error } = useList<Host>('/api/inventory/hosts', 'items')
   return (
     <div className="space-y-4">
-      <PageHeader title="Agents" subtitle="Hosts that reported events, derived from ingested data" />
+      <PageHeader title={tr('Agents')} subtitle={tr('Hosts that reported events, derived from ingested data')} />
       {error && <ErrorNote>{error}</ErrorNote>}
       <Card flush>
         {!items ? (
           !error && <Loading />
         ) : items.length === 0 ? (
-          <EmptyState title="No hosts seen yet" hint="Hosts appear when an ingested event names one." />
+          <EmptyState title={tr('No hosts seen yet')} hint={tr('Hosts appear when an ingested event names one.')} />
         ) : (
           <div className={table.flush}>
             <table className={table.table}>
-              <Head cols={['Host', 'Worst severity', 'Events', 'Incidents', 'Sources', 'First seen (UTC)', 'Last seen (UTC)']} />
+              <thead><tr><Heads cols={['Host', 'Worst severity', 'Events', 'Incidents', 'Sources', 'First seen (UTC)', 'Last seen (UTC)']} /></tr></thead>
               <tbody>
                 {items.map((h) => (
                   <tr key={h.host} className={table.tr}>
@@ -61,17 +58,17 @@ export function NetworkMonitoring() {
   const { items, error } = useList<Ip>('/api/inventory/ips', 'items')
   return (
     <div className="space-y-4">
-      <PageHeader title="Network Monitoring" subtitle="IP addresses seen in ingested events" />
+      <PageHeader title={tr('Network Monitoring')} subtitle={tr('IP addresses seen in ingested events')} />
       {error && <ErrorNote>{error}</ErrorNote>}
       <Card flush>
         {!items ? (
           !error && <Loading />
         ) : items.length === 0 ? (
-          <EmptyState title="No IP addresses seen yet" hint="Addresses appear when an ingested event carries a source or destination IP." />
+          <EmptyState title={tr('No IP addresses seen yet')} hint={tr('Addresses appear when an ingested event carries a source or destination IP.')} />
         ) : (
           <div className={table.flush}>
             <table className={table.table}>
-              <Head cols={['IP', 'As source', 'As destination', 'Hosts', 'Last seen (UTC)', 'Blocklist']} />
+              <thead><tr><Heads cols={['IP', 'As source', 'As destination', 'Hosts', 'Last seen (UTC)', 'Blocklist']} /></tr></thead>
               <tbody>
                 {items.map((i) => (
                   <tr key={i.ip} className={table.tr}>
@@ -80,7 +77,7 @@ export function NetworkMonitoring() {
                     <td className={`${table.td} ${table.mono}`}>{i.as_destination}</td>
                     <td className={`${table.td} ${table.mono}`}>{i.hosts}</td>
                     <td className={`${table.td} ${table.mono} text-ink-2`}>{when(i.last_seen)}</td>
-                    <td className={table.td}>{i.blocked_dry_run ? <span className="inline-flex items-center gap-2"><DryRun /> blocked</span> : <span className="text-ink-3">—</span>}</td>
+                    <td className={table.td}>{i.blocked_dry_run ? <span className="inline-flex items-center gap-2"><DryRun /> {tr('blocked')}</span> : <span className="text-ink-3">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -136,17 +133,17 @@ export function AttackGraph() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Attack Graph" subtitle="Unclosed incidents linked to the hosts and IPs of their events" />
+      <PageHeader title={tr('Attack Graph')} subtitle={tr('Unclosed incidents linked to the hosts and IPs of their events')} />
       {error && <ErrorNote>{error}</ErrorNote>}
-      <Card title="Relationships" action={<span className="text-xs text-ink-3">A shared node is correlation, not proof.</span>}>
+      <Card title={tr('Relationships')} action={<span className="text-xs text-ink-3">{tr('A shared node is correlation, not proof.')}</span>}>
         {!edges ? (
           !error && <Loading />
         ) : edges.length === 0 ? (
-          <EmptyState title="Nothing to graph yet" hint="Link events to an open incident to see its hosts and IPs here." />
+          <EmptyState title={tr('Nothing to graph yet')} hint={tr('Link events to an open incident to see its hosts and IPs here.')} />
         ) : (
           <div className="overflow-x-auto">
-            <svg width={COL[2] + 270} height={height} className="font-mono text-[11px]" role="group" aria-label="Incident, host and IP relationships">
-              {['INCIDENT', 'HOST', 'IP'].map((t, i) => <text key={t} x={COL[i]} y={12} fill="var(--color-ink-3)">{t}</text>)}
+            <svg width={COL[2] + 270} height={height} className="font-mono text-[11px]" role="group" aria-label={tr('Incident, host and IP relationships')}>
+              {[tr('INCIDENT'), tr('HOST'), 'IP'].map((t, i) => <text key={t} x={COL[i]} y={12} fill="var(--color-ink-3)">{t}</text>)}
               {[...links].map((l) => {
                 const [from, to] = l.split('|')
                 const [a, b] = [pos.get(from)!, pos.get(to)!]
@@ -171,7 +168,7 @@ export function AttackGraph() {
                 return <text key={p} x={x} y={y(n)} fill={shared(`p:${p}`) ? 'var(--color-signal)' : 'var(--color-ink-1)'}>{p}</text>
               })}
             </svg>
-            <p className="mt-2 text-xs text-ink-3"><Badge tone="signal" plain>cyan</Badge> host or IP reached from more than one place.</p>
+            <p className="mt-2 text-xs text-ink-3"><Badge tone="signal" plain>{tr('cyan')}</Badge> {tr('host or IP reached from more than one place.')}</p>
           </div>
         )}
       </Card>

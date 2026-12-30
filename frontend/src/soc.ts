@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import type { Tone } from './ui'
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical'
@@ -90,7 +91,7 @@ export type Integration = { name: string; status: 'configured' | 'not_configured
 
 export const INTEGRATION_LABEL: Record<string, string> = {
   wazuh: 'Wazuh', shuffle: 'Shuffle', thehive: 'TheHive', cortex: 'Cortex',
-  virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB', anthropic: 'AI analyst (language model)',
+  virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB', anthropic: tr('AI analyst (language model)'),
 }
 
 export type IntelResult = {

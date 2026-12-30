@@ -3,21 +3,23 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut, Menu } from 'lucide-react'
 import { ROLE_LABEL } from './api'
 import { useAuth } from './auth'
+import { tr } from './i18n'
 import { ALL_ITEMS, NAV } from './nav'
+import { PrefButtons } from './prefs'
 import { Badge, Button, StatusDot } from './ui'
 
 type Ready = { ok: boolean | null; detail: string }
 
 export function useReady(): Ready {
-  const [ready, setReady] = useState<Ready>({ ok: null, detail: 'checking' })
+  const [ready, setReady] = useState<Ready>({ ok: null, detail: tr('Checking') })
   useEffect(() => {
     const check = () =>
       fetch('/ready')
         .then(async (r) => {
           const b = await r.json().catch(() => ({}))
-          setReady({ ok: r.ok, detail: r.ok ? 'All dependencies ready' : `Unavailable: ${b.message ?? r.status}` })
+          setReady({ ok: r.ok, detail: r.ok ? tr('All dependencies ready') : tr('Unavailable: {what}', { what: b.message ?? r.status }) })
         })
-        .catch(() => setReady({ ok: false, detail: 'Backend unreachable' }))
+        .catch(() => setReady({ ok: false, detail: tr('Backend unreachable') }))
     check()
     const t = setInterval(check, 30_000)
     return () => clearInterval(t)
@@ -50,7 +52,7 @@ export function Layout() {
   return (
     <div className="min-h-screen lg:pl-58">
       {menu && <div className="fixed inset-0 z-20 bg-surface-0/70 lg:hidden" onClick={() => setMenu(false)} aria-hidden />}
-      <nav ref={navRef} id="main-nav" aria-label="Main" className={`fixed inset-y-0 left-0 z-30 w-58 overflow-y-auto border-r border-line-1 bg-surface-1 lg:block ${menu ? 'block' : 'hidden'}`}>
+      <nav ref={navRef} id="main-nav" aria-label={tr('Main')} className={`fixed inset-y-0 left-0 z-30 w-58 overflow-y-auto border-r border-line-1 bg-surface-1 lg:block ${menu ? 'block' : 'hidden'}`}>
         <div className="flex h-12 items-baseline gap-2 border-b border-line-1 px-4 leading-[48px]">
           <span className="text-sm font-semibold tracking-[0.2em]">ARES</span>
           <span className="font-mono text-[11px] tracking-[0.06em] text-ink-2">SOAR</span>
@@ -61,7 +63,7 @@ export function Layout() {
             if (items.length === 0) return null
             return (
               <div key={g.group}>
-                <div className="px-2 pb-1 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{g.group}</div>
+                <div className="px-2 pb-1 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{tr(g.group)}</div>
                 {items.map((i) => (
                   <NavLink
                     key={i.path}
@@ -74,7 +76,7 @@ export function Layout() {
                     }
                   >
                     <i.icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-                    <span className="flex-1 truncate">{i.label}</span>
+                    <span className="flex-1 truncate">{tr(i.label)}</span>
                   </NavLink>
                 ))}
               </div>
@@ -84,19 +86,21 @@ export function Layout() {
       </nav>
 
       <header className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-line-1 bg-surface-1 px-4 lg:px-6">
-        <Button id="menu-button" variant="ghost" className="-ml-2 lg:hidden" onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu} aria-controls="main-nav">
+        <Button id="menu-button" variant="ghost" className="-ml-2 lg:hidden" onClick={() => setMenu(!menu)} aria-label={tr('Menu')} aria-expanded={menu} aria-controls="main-nav">
           <Menu aria-hidden />
         </Button>
-        <div className="min-w-0 flex-1 truncate font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{current && `${group} / ${current.label}`}</div>
+        <div className="min-w-0 flex-1 truncate font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{current && group && `${tr(group)} / ${tr(current.label)}`}</div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-4">
           <span className="flex items-center gap-2 text-xs text-ink-2" title={ready.detail}>
             <StatusDot ok={ready.ok} />
-            <span className="sr-only sm:not-sr-only">{ready.ok ? 'Operational' : ready.ok === null ? 'Checking' : 'Degraded'}</span>
+            <span className="sr-only sm:not-sr-only">{ready.ok ? tr('Operational') : ready.ok === null ? tr('Checking') : tr('Degraded')}</span>
           </span>
+          {/* On a phone the same two choices are on the Settings page. */}
+          <div className="hidden sm:block"><PrefButtons /></div>
           <div className="h-5 w-px bg-line-1" />
           <span className="font-medium">{user.username}</span>
           <Badge tone="action" plain>{ROLE_LABEL[user.role]}</Badge>
-          <Button variant="ghost" onClick={logout} aria-label="Log out">
+          <Button variant="ghost" onClick={logout} aria-label={tr('Log out')}>
             <LogOut className="size-4" aria-hidden />
           </Button>
         </div>

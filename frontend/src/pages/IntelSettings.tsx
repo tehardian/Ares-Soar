@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { FlaskConical, KeyRound, Pencil, Power } from 'lucide-react'
 import { api } from '../api'
+import { tr, trServer, type Key } from '../i18n'
 import { Badge, Button, Card, Loading, field, type Tone, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, when, type IntelResult } from '../soc'
 
@@ -17,16 +18,16 @@ type Setting = {
 }
 
 const SOURCE: Record<Setting['key_source'], string> = {
-  ares: 'key stored in ARES (encrypted)',
-  env: 'key from .env',
-  unreadable: 'stored key cannot be decrypted, so enter it again',
-  none: 'no API key',
+  ares: tr('key stored in ARES (encrypted)'),
+  env: tr('key from .env'),
+  unreadable: tr('stored key cannot be decrypted, so enter it again'),
+  none: tr('no API key'),
 }
 
 const stale = (s: Setting) => !!(s.health && s.updated_at && new Date(s.health.at) < new Date(s.updated_at))
 
 /** Health from the newest real lookup; never a guess. */
-function health(s: Setting): [Tone, string] {
+function health(s: Setting): [Tone, Key] {
   if (!s.enabled) return ['neutral', 'Disabled']
   if (s.key_source === 'none' || s.key_source === 'unreadable') return ['neutral', 'No key']
   if (!s.health) return ['neutral', 'Not used yet']
@@ -80,9 +81,9 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
             <h3 className="font-semibold">{INTEGRATION_LABEL[s.name] ?? s.name}</h3>
             <Badge tone="action">CTI</Badge>
           </div>
-          <p className="mt-0.5 font-mono text-xs text-ink-2">{s.base_url}{s.base_url_overridden && ' (custom)'}</p>
+          <p className="mt-0.5 font-mono text-xs text-ink-2">{s.base_url}{s.base_url_overridden && ` ${tr('(custom)')}`}</p>
         </div>
-        <span className="shrink-0 whitespace-nowrap" title={s.health?.error ?? undefined}><Badge tone={tone}>{label}</Badge></span>
+        <span className="shrink-0 whitespace-nowrap" title={s.health?.error ?? undefined}><Badge tone={tone}>{tr(label)}</Badge></span>
       </header>
       <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-2">
         <KeyRound className="size-3.5" aria-hidden />
@@ -90,25 +91,25 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
       </p>
       {s.health && s.enabled && !stale(s) && (
         <p className={`mt-1 text-xs ${s.health.status === 'error' ? 'text-state-fail' : 'text-ink-2'}`}>
-          Last lookup {when(s.health.at)}{s.health.status === 'error' && `: ${s.health.error}`}
+          {tr('Last lookup {at}', { at: when(s.health.at) })}{s.health.status === 'error' && `: ${trServer(s.health.error ?? '')}`}
         </p>
       )}
-      {s.updated_by_username && <p className="mt-1 text-xs text-ink-2">Changed by {s.updated_by_username}, {s.updated_at && when(s.updated_at)}</p>}
+      {s.updated_by_username && <p className="mt-1 text-xs text-ink-2">{tr('Changed by {name}, {at}', { name: s.updated_by_username, at: s.updated_at ? when(s.updated_at) : '' })}</p>}
 
       {editing && (
         <form onSubmit={save} className="mt-3 space-y-2">
           <input
             className={field} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)}
-            placeholder={encryptionReady ? 'New API key (leave empty to keep the current one)' : 'Set ENCRYPTION_KEY in .env to store keys here'}
+            placeholder={encryptionReady ? tr('New API key (leave empty to keep the current one)') : tr('Set ENCRYPTION_KEY in .env to store keys here')}
             disabled={!encryptionReady} aria-label={`${s.name} API key`}
           />
-          <input className={field} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Base URL (empty = default or .env)" aria-label={`${s.name} base URL`} />
+          <input className={field} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={tr('Base URL (empty = default or .env)')} aria-label={`${s.name} base URL`} />
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" type="submit" disabled={busy}>Save</Button>
+            <Button variant="primary" type="submit" disabled={busy}>{tr('Save')}</Button>
             {s.key_source === 'ares' || s.key_source === 'unreadable' ? (
-              <Button type="button" variant="ghost" disabled={busy} onClick={() => window.confirm(`Remove the stored ${INTEGRATION_LABEL[s.name] ?? s.name} key? It cannot be recovered; ARES falls back to the key in .env, if any.`) && run(() => put({ clear_key: true }))}>Remove stored key</Button>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => window.confirm(tr('Remove the stored {name} key? It cannot be recovered; ARES falls back to the key in .env, if any.', { name: INTEGRATION_LABEL[s.name] ?? s.name })) && run(() => put({ clear_key: true }))}>{tr('Remove stored key')}</Button>
             ) : null}
-            <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={() => setEditing(false)}>{tr('Cancel')}</Button>
           </div>
         </form>
       )}
@@ -116,24 +117,24 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
       {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
       {tested && (
         <p className={`mt-2 text-xs ${tested.status === 'ok' ? 'text-state-ok' : 'text-state-fail'}`}>
-          Test (8.8.8.8): {tested.status === 'ok' ? 'connected, provider answered' : tested.status === 'rate_limited' ? 'rate limited by the provider' : tested.error}
+          {tr('Test (8.8.8.8): {result}', { result: tested.status === 'ok' ? tr('connected, provider answered') : tested.status === 'rate_limited' ? tr('rate limited by the provider') : trServer(tested.error ?? '') })}
         </p>
       )}
 
       <div className="mt-3 flex gap-2">
-        {!editing && <Button className="flex-1" disabled={busy} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden /> Edit</Button>}
+        {!editing && <Button className="flex-1" disabled={busy} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden /> {tr('Edit')}</Button>}
         <Button
           disabled={busy || s.key_source === 'none' || s.key_source === 'unreadable'}
           onClick={() => run(async () => setTested(await api<IntelResult>(`/api/settings/intel/${s.name}/test`, { method: 'POST', body: '{}' })))}
         >
-          <FlaskConical className="size-4" aria-hidden /> Test
+          <FlaskConical className="size-4" aria-hidden /> {tr('Test')}
         </Button>
         <Button
           disabled={busy} aria-pressed={s.enabled}
           onClick={() => run(() => put({ enabled: !s.enabled }))}
-          title={s.enabled ? 'Turn off: ARES stops calling this provider' : 'Turn on'}
+          title={s.enabled ? tr('Turn off: ARES stops calling this provider') : tr('Turn on')}
         >
-          <Power className="size-4" aria-hidden /> {s.enabled ? 'On' : 'Off'}
+          <Power className="size-4" aria-hidden /> {s.enabled ? tr('On') : tr('Off')}
         </Button>
       </div>
     </section>
@@ -150,13 +151,13 @@ export function IntelSettings({ onChanged }: { onChanged: () => void }) {
   useEffect(load, [load])
 
   return (
-    <Card title="Threat intelligence providers">
+    <Card title={tr('Threat intelligence providers')}>
       <p className="mb-3 text-xs text-ink-2">
-        Keys saved here are encrypted and override .env. Keys are never shown again, only their last four characters. Every change is audited.
+        {tr('Keys saved here are encrypted and override .env. Keys are never shown again, only their last four characters. Every change is audited.')}
       </p>
       {data && !data.encryption_ready && (
         <p className="mb-3 rounded-1 bg-sev-medium-tint px-3 py-2 text-xs text-sev-medium">
-          ENCRYPTION_KEY is not set, so keys can only come from .env. Generate one with <code>openssl rand -base64 32</code>.
+          {tr('ENCRYPTION_KEY is not set, so keys can only come from .env. Generate one with')} <code>openssl rand -base64 32</code>.
         </p>
       )}
       {error && <ErrorNote>{error}</ErrorNote>}

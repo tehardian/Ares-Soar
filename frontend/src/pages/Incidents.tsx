@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronDown, Plus } from 'lucide-react'
 import { api } from '../api'
+import { tr, trServer } from '../i18n'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
+import { Badge, Button, Card, EmptyState, Heads, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
 import { SEVERITIES, STATUSES, STATUS_TONE, incNo, qs, when, type Incident, type Page, type Severity } from '../soc'
 
 export function Incidents() {
@@ -42,43 +43,43 @@ export function Incidents() {
   return (
     <div>
       <PageHeader
-        title="Incidents"
-        subtitle="Track, triage and resolve security incidents"
+        title={tr('Incidents')}
+        subtitle={tr('Track, triage and resolve security incidents')}
         actions={canWrite && (
           <Button variant="primary" disabled={creating} onClick={() => setCreating(true)}>
-            <Plus className="size-4" aria-hidden /> New incident
+            <Plus className="size-4" aria-hidden /> {tr('New incident')}
           </Button>
         )}
       />
       {creating && <CreateIncident onDone={() => { setCreating(false); load(null) }} />}
       <Card>
         <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <input className={field} placeholder="Search title…" value={filters.q} onChange={set('q')} aria-label="Search" />
-          <select className={field} value={filters.status} onChange={set('status')} aria-label="Status">
-            <option value="">All statuses</option>
-            {STATUSES.map((s) => <option key={s}>{s}</option>)}
+          <input className={field} placeholder={tr('Search title…')} value={filters.q} onChange={set('q')} aria-label={tr('Search')} />
+          <select className={field} value={filters.status} onChange={set('status')} aria-label={tr('Status')}>
+            <option value="">{tr('All statuses')}</option>
+            {STATUSES.map((s) => <option key={s} value={s}>{trServer(s)}</option>)}
           </select>
-          <select className={field} value={filters.severity} onChange={set('severity')} aria-label="Severity">
-            <option value="">All severities</option>
-            {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
+          <select className={field} value={filters.severity} onChange={set('severity')} aria-label={tr('Severity')}>
+            <option value="">{tr('All severities')}</option>
+            {SEVERITIES.map((s) => <option key={s} value={s}>{trServer(s)}</option>)}
           </select>
-          <select className={field} value={filters.assignee} onChange={set('assignee')} aria-label="Assignee">
-            <option value="">Anyone</option>
-            <option value="me">Assigned to me</option>
-            <option value="none">Unassigned</option>
+          <select className={field} value={filters.assignee} onChange={set('assignee')} aria-label={tr('Assignee')}>
+            <option value="">{tr('Anyone')}</option>
+            <option value="me">{tr('Assigned to me')}</option>
+            <option value="none">{tr('Unassigned')}</option>
           </select>
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
         {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && (
-          <EmptyState title="No incidents" hint={canWrite ? 'Create one, or raise one from Live Monitoring.' : undefined} />
+          <EmptyState title={tr('No incidents')} hint={canWrite ? tr('Create one, or raise one from Live Monitoring.') : undefined} />
         )}
         {rows.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>
               <thead>
                 <tr>
-                  {['ID', 'Title', 'Severity', 'Status', 'Assignee', 'Created'].map((h) => <th key={h} className={table.th}>{h}</th>)}
+                  <Heads cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'Created']} />
                 </tr>
               </thead>
               <tbody>
@@ -89,7 +90,7 @@ export function Incidents() {
                       <Link to={`/incidents/${i.id}`} className="font-medium text-ink-1 hover:text-action-text">{i.title}</Link>
                     </td>
                     <td className={table.td}><SeverityMark level={i.severity} /></td>
-                    <td className={table.td}><Badge tone={STATUS_TONE[i.status]}>{i.status}</Badge></td>
+                    <td className={table.td}><Badge tone={STATUS_TONE[i.status]}>{trServer(i.status)}</Badge></td>
                     <td className={`${table.td} text-ink-2`}>{i.assignee_username ?? '—'}</td>
                     <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(i.created_at)}</td>
                   </tr>
@@ -100,7 +101,7 @@ export function Incidents() {
         )}
         {next && (
           <div className="mt-4 flex justify-center">
-            <Button onClick={() => load(next)}><ChevronDown className="size-4" aria-hidden /> Load older</Button>
+            <Button onClick={() => load(next)}><ChevronDown className="size-4" aria-hidden /> {tr('Load older')}</Button>
           </div>
         )}
       </Card>
@@ -133,17 +134,17 @@ export function CreateIncident({ onDone, eventIds = [] }: { onDone: (id?: string
   }
 
   return (
-    <Card title={eventIds.length ? `New incident from ${eventIds.length} event${eventIds.length === 1 ? '' : 's'}` : 'New incident'} className="mb-4">
+    <Card title={eventIds.length ? tr(eventIds.length === 1 ? 'New incident from {n} event' : 'New incident from {n} events', { n: eventIds.length }) : tr('New incident')} className="mb-4">
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-        <input className={field} placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} aria-label="Title" />
-        <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value as Severity)} aria-label="Severity">
-          {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
+        <input className={field} placeholder={tr('Title')} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} aria-label={tr('Title')} />
+        <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value as Severity)} aria-label={tr('Severity')}>
+          {SEVERITIES.map((s) => <option key={s} value={s}>{trServer(s)}</option>)}
         </select>
-        <textarea className={`${field} sm:col-span-2`} rows={3} placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Description" />
+        <textarea className={`${field} sm:col-span-2`} rows={3} placeholder={tr('Description (optional)')} value={description} onChange={(e) => setDescription(e.target.value)} aria-label={tr('Description')} />
         {error && <ErrorNote className="sm:col-span-2">{error}</ErrorNote>}
         <div className="flex gap-2 sm:col-span-2">
-          <Button variant="primary" type="submit" disabled={busy}>Create</Button>
-          <Button type="button" variant="ghost" onClick={() => onDone()}>Cancel</Button>
+          <Button variant="primary" type="submit" disabled={busy}>{tr('Create')}</Button>
+          <Button type="button" variant="ghost" onClick={() => onDone()}>{tr('Cancel')}</Button>
         </div>
       </form>
     </Card>

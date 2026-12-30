@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { tr, trServer } from '../i18n'
 import { useAuth } from '../auth'
-import { Badge, Card, EmptyState, FileButton, Loading, PageHeader, table, ErrorNote } from '../ui'
+import { Badge, Card, EmptyState, FileButton, Heads, Loading, PageHeader, table, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 import type { Evidence } from './Evidence'
 import { LlmSettings } from './LlmSettings'
@@ -28,26 +29,26 @@ export function AiAnalyst() {
   useEffect(load, [load])
   return (
     <div className="space-y-4">
-      <PageHeader title="AI Security Analyst" subtitle="Incident summaries written by a language model. Assistance, not evidence." />
+      <PageHeader title={tr('AI Security Analyst')} subtitle={tr('Incident summaries written by a language model. Assistance, not evidence.')} />
       {error && <ErrorNote>{error}</ErrorNote>}
       {!data && !error && <Loading />}
       {admin && <LlmSettings onChanged={load} />}
-      {data?.problem && <ErrorNote>The active profile {data.profile} cannot be used: {data.problem}.</ErrorNote>}
+      {data?.problem && <ErrorNote>{tr('The active profile {name} cannot be used: {why}.', { name: data.profile ?? '', why: trServer(data.problem) })}</ErrorNote>}
       {data && !data.configured && !data.problem && !admin && (
-        <Card><EmptyState title="AI analyst not configured" hint="An administrator adds a model profile on this page." /></Card>
+        <Card><EmptyState title={tr('AI analyst not configured')} hint={tr('An administrator adds a model profile on this page.')} /></Card>
       )}
       {data?.configured && (
-        <p className="text-xs text-ink-3">Summaries use <span className="font-mono break-all text-signal">{data.model}</span> and send incident data to <span className="font-mono break-all">{data.destination}</span>. Ask for one from an incident's timeline.</p>
+        <p className="text-xs text-ink-3">{tr('Summaries use')} <span className="font-mono break-all text-signal">{data.model}</span> {tr('and send incident data to')} <span className="font-mono break-all">{data.destination}</span>. {tr("Ask for one from an incident's timeline.")}</p>
       )}
-      {data && data.items.length === 0 && data.configured && <Card><EmptyState title="No summaries yet" /></Card>}
+      {data && data.items.length === 0 && data.configured && <Card><EmptyState title={tr('No summaries yet')} /></Card>}
       {data?.items.map((s) => (
         <Card
           key={`${s.incident_id}-${s.at}`}
           title={`${incNo(s.number)} ${s.title}`}
-          action={<Link className="text-xs text-action-text hover:underline" to={`/incidents/${s.incident_id}`}>Open incident</Link>}
+          action={<Link className="text-xs text-action-text hover:underline" to={`/incidents/${s.incident_id}`}>{tr('Open incident')}</Link>}
         >
           <p className="mb-2 text-xs text-ink-3">
-            <span className="font-mono">{when(s.at)}</span> · requested by {s.actor_username}{s.model && <> · <span className="font-mono">{s.model}</span></>} <Badge tone="warn">AI assistance · not evidence</Badge>
+            <span className="font-mono">{when(s.at)}</span> · {tr('requested by {name}', { name: s.actor_username })}{s.model && <> · <span className="font-mono">{s.model}</span></>} <Badge tone="warn">{tr('AI assistance · not evidence')}</Badge>
           </p>
           <p className="whitespace-pre-wrap rounded-2 border border-dashed border-line-2 bg-surface-1 p-2">{s.body}</p>
         </Card>
@@ -83,23 +84,23 @@ export function DigitalForensics() {
   const matches = result && evidence ? evidence.filter((ev) => ev.sha256 === result.hash) : []
   return (
     <div className="space-y-4">
-      <PageHeader title="Digital Forensics" subtitle="Hash a file locally and check it against collected evidence" />
+      <PageHeader title={tr('Digital Forensics')} subtitle={tr('Hash a file locally and check it against collected evidence')} />
       {error && <ErrorNote>{error}</ErrorNote>}
-      <Card title="SHA-256 lookup">
+      <Card title={tr('SHA-256 lookup')}>
         <div className="flex flex-wrap items-center gap-2">
-          <FileButton onPick={pick}>Choose file</FileButton>
-          <span className="text-xs text-ink-2">Hashed in this browser, never uploaded.</span>
+          <FileButton onPick={pick}>{tr('Choose file')}</FileButton>
+          <span className="text-xs text-ink-2">{tr('Hashed in this browser, never uploaded.')}</span>
         </div>
         {result && (
           <div className="mt-3 space-y-2">
             <p className="text-xs text-ink-2">{result.name} · <span className="font-mono">{result.size} B</span></p>
             <p className="break-all font-mono text-xs text-signal">{result.hash}</p>
             {matches.length === 0 ? (
-              <Badge>no matching evidence</Badge>
+              <Badge>{tr('no matching evidence')}</Badge>
             ) : (
               <div className={table.wrap}>
                 <table className={table.table}>
-                  <thead><tr>{['Incident', 'Evidence file', 'Collected (UTC)', 'By'].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
+                  <thead><tr><Heads cols={['Incident', 'Evidence file', 'Collected (UTC)', 'By']} /></tr></thead>
                   <tbody>
                     {matches.map((m) => (
                       <tr key={m.id} className={table.tr}>

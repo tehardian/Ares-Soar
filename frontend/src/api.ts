@@ -1,5 +1,7 @@
+import { tr, trServer } from './i18n'
+
 export type Role = 'admin' | 'analyst' | 'read_only'
-export const ROLE_LABEL: Record<Role, string> = { admin: 'admin', analyst: 'analyst', read_only: 'read only' }
+export const ROLE_LABEL: Record<Role, string> = { admin: tr('admin'), analyst: tr('analyst'), read_only: tr('read only') }
 export type Me = { id: string; username: string; role: Role }
 
 export class ApiError extends Error {
@@ -19,7 +21,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const text = await res.text()
   const body = text ? JSON.parse(text) : null
   if (!res.ok) {
-    throw new ApiError(res.status, body?.error ?? 'error', body?.message ?? res.statusText, body)
+    throw new ApiError(res.status, body?.error ?? 'error', trServer(body?.message ?? res.statusText), body)
   }
   return body as T
 }

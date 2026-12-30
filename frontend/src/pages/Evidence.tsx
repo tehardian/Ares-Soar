@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { tr, trState } from '../i18n'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, FileButton, Loading, PageHeader, field, table, ErrorNote } from '../ui'
+import { Badge, Button, Card, EmptyState, FileButton, Heads, Loading, PageHeader, field, table, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 
 export type Evidence = {
@@ -23,9 +24,9 @@ type Custody = { id: number; at: string; actor_username: string; action: string;
 const MAX_BYTES = 10 * 1024 * 1024
 
 function Integrity({ v }: { v: Evidence['last_verification'] }) {
-  if (v === 'verified') return <Badge tone="ok">verified</Badge>
-  if (v === 'verification_failed') return <Badge tone="fail">hash mismatch</Badge>
-  return <Badge>not verified</Badge>
+  if (v === 'verified') return <Badge tone="ok">{tr('verified')}</Badge>
+  if (v === 'verification_failed') return <Badge tone="fail">{tr('hash mismatch')}</Badge>
+  return <Badge>{tr('not verified')}</Badge>
 }
 
 function EvidenceTable({ items, canHandle, showIncident, onChanged }: { items: Evidence[]; canHandle: boolean; showIncident?: boolean; onChanged: () => void }) {
@@ -61,7 +62,7 @@ function EvidenceTable({ items, canHandle, showIncident, onChanged }: { items: E
       <div className={table.wrap}>
         <table className={table.table}>
           <thead>
-            <tr>{[...(showIncident ? ['Incident'] : []), 'File', 'SHA-256 / size', 'Collected (UTC)', 'Integrity', ''].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr>
+            <tr><Heads cols={[...(showIncident ? ['Incident' as const] : []), 'File', 'SHA-256 / size', 'Collected (UTC)', 'Integrity', '']} /></tr>
           </thead>
           <tbody>
             {items.map((e) => (
@@ -70,16 +71,16 @@ function EvidenceTable({ items, canHandle, showIncident, onChanged }: { items: E
                   {showIncident && <td className={table.td}><Link to={`/incidents/${e.incident_id}`} className="text-action-text hover:underline">{incNo(e.incident_number)}</Link></td>}
                   <td className={table.td}>
                     <span className="font-medium">{e.filename}</span>
-                    {e.source && <span className="block text-xs text-ink-2">from {e.source}</span>}
+                    {e.source && <span className="block text-xs text-ink-2">{tr('from {source}', { source: e.source })}</span>}
                   </td>
                   <td className={`${table.td} ${table.mono}`} title={e.sha256}>{e.sha256.slice(0, 12)}…<span className="block whitespace-nowrap text-ink-2">{e.size_bytes.toLocaleString('en-US')} B</span></td>
                   <td className={`${table.td} ${table.mono} whitespace-nowrap text-ink-2`}>{when(e.collected_at)}<span className="block">{e.collected_by_username}</span></td>
                   <td className={table.td}><Integrity v={e.last_verification} /></td>
                   <td className={`${table.td} whitespace-nowrap text-right`}>
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" onClick={() => toggle(e.id)} aria-expanded={open === e.id}>Custody</Button>
-                      {canHandle && <Button onClick={() => verify(e.id)}>Verify</Button>}
-                      {canHandle && <a className="inline-flex h-7 items-center rounded-1 border border-line-2 bg-surface-2 px-3 font-medium hover:bg-surface-3" href={`/api/evidence/${e.id}/download`} onClick={() => setTimeout(onChanged, 500)}>Download</a>}
+                      <Button variant="ghost" onClick={() => toggle(e.id)} aria-expanded={open === e.id}>{tr('Custody')}</Button>
+                      {canHandle && <Button onClick={() => verify(e.id)}>{tr('Verify')}</Button>}
+                      {canHandle && <a className="inline-flex h-7 items-center rounded-1 border border-line-2 bg-surface-2 px-3 font-medium hover:bg-surface-3" href={`/api/evidence/${e.id}/download`} onClick={() => setTimeout(onChanged, 500)}>{tr('Download')}</a>}
                     </div>
                   </td>
                 </tr>
@@ -90,7 +91,7 @@ function EvidenceTable({ items, canHandle, showIncident, onChanged }: { items: E
                         {custody.map((c) => (
                           <li key={c.id} className="flex gap-3 text-xs">
                             <span className={`${table.mono} text-ink-2`}>{when(c.at)}</span>
-                            <span className="w-36 font-mono uppercase tracking-[0.06em]">{c.action.replace('_', ' ')}</span>
+                            <span className="w-36 font-mono uppercase tracking-[0.06em]">{trState(c.action)}</span>
                             <span>{c.actor_username}</span>
                             <span className={`${table.mono} text-ink-3`}>{c.sha256.slice(0, 16)}…</span>
                           </li>
@@ -120,7 +121,7 @@ export function IncidentEvidence({ id, canWrite, onChanged }: { id: string; canW
   useEffect(load, [load])
 
   async function collect(file: File) {
-    if (file.size > MAX_BYTES) return setError('Files over 10 MiB are not accepted.')
+    if (file.size > MAX_BYTES) return setError(tr('Files over 10 MiB are not accepted.'))
     setBusy(true)
     setError('')
     try {
@@ -141,19 +142,19 @@ export function IncidentEvidence({ id, canWrite, onChanged }: { id: string; canW
   }
 
   return (
-    <Card title="Evidence" flush={!!items?.length}>
+    <Card title={tr('Evidence')} flush={!!items?.length}>
       <div className={items?.length ? 'p-4 pb-3' : ''}>
         {canWrite && (
           <div className="flex flex-wrap items-center gap-2">
-            <input className={`${field} w-56!`} placeholder="Source (host, path)" value={source} onChange={(e) => setSource(e.target.value)} maxLength={200} aria-label="Evidence source" />
-            <FileButton busy={busy} onPick={collect}>{busy ? 'Hashing and storing…' : 'Collect file'}</FileButton>
-            <span className="text-xs text-ink-2">SHA-256 is recorded at collection. Max 10 MiB.</span>
+            <input className={`${field} w-56!`} placeholder={tr('Source (host, path)')} value={source} onChange={(e) => setSource(e.target.value)} maxLength={200} aria-label={tr('Evidence source')} />
+            <FileButton busy={busy} onPick={collect}>{busy ? tr('Hashing and storing…') : tr('Collect file')}</FileButton>
+            <span className="text-xs text-ink-2">{tr('SHA-256 is recorded at collection. Max 10 MiB.')}</span>
           </div>
         )}
         {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
       </div>
       {!items && !error && <Loading />}
-      {items && items.length === 0 && <EmptyState title="No evidence collected" hint="Files attached here are hashed and every access is recorded." />}
+      {items && items.length === 0 && <EmptyState title={tr('No evidence collected')} hint={tr('Files attached here are hashed and every access is recorded.')} />}
       {items && items.length > 0 && <div className="px-4 pb-4"><EvidenceTable items={items} canHandle={canWrite} onChanged={load} /></div>}
     </Card>
   )
@@ -170,12 +171,12 @@ export function EvidenceRegistry() {
   useEffect(load, [load])
   return (
     <div>
-      <PageHeader title="Evidence Registry" subtitle="Every collected file, its SHA-256 and its chain of custody" />
+      <PageHeader title={tr('Evidence Registry')} subtitle={tr('Every collected file, its SHA-256 and its chain of custody')} />
       {error && <ErrorNote className="mb-3">{error}</ErrorNote>}
       <Card>
         {!items && !error && <Loading />}
         {items?.length === 0 ? (
-          <EmptyState title="No evidence collected yet" hint="Collect files from an incident's Evidence card." />
+          <EmptyState title={tr('No evidence collected yet')} hint={tr("Collect files from an incident's Evidence card.")} />
         ) : (
           items && <EvidenceTable items={items} canHandle={canHandle} showIncident onChanged={load} />
         )}

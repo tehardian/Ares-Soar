@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { ApiError, api } from '../api'
+import { tr, trState } from '../i18n'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, DryRun, EmptyState, Loading, PageHeader, field, table, type Tone, ErrorNote } from '../ui'
+import { Badge, Button, Card, DryRun, EmptyState, Heads, Loading, PageHeader, field, table, type Tone, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 
 type Check = { name: string; passed: boolean; detail: string }
@@ -25,7 +26,7 @@ const STATUS_TONE: Record<string, Tone> = {
 export function errText(e: unknown) {
   if (e instanceof ApiError && e.error === 'policy_denied') {
     const checks = (e.body as { checks?: Check[] })?.checks ?? []
-    return `Policy denied: ${checks.filter((c) => !c.passed).map((c) => `${c.name} (${c.detail})`).join('; ')}`
+    return tr('Policy denied: {checks}', { checks: checks.filter((c) => !c.passed).map((c) => `${c.name} (${c.detail})`).join('; ') })
   }
   return (e as Error).message
 }
@@ -37,8 +38,8 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
   const [error, setError] = useState('')
 
   async function act(a: ResponseAction, verb: 'approve' | 'reject' | 'rollback') {
-    if (verb === 'reject' && !window.confirm(`Reject the request to block ${a.target}?`)) return
-    if (verb === 'rollback' && !window.confirm(`Roll back the block of ${a.target}?`)) return
+    if (verb === 'reject' && !window.confirm(tr('Reject the request to block {ip}?', { ip: a.target }))) return
+    if (verb === 'rollback' && !window.confirm(tr('Roll back the block of {ip}?', { ip: a.target }))) return
     setBusy(true)
     setError('')
     try {
@@ -56,33 +57,33 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
       {error && <ErrorNote className="mb-2">{error}</ErrorNote>}
       <div className={table.wrap}>
         <table className={table.table}>
-          <thead><tr>{['Requested', ...(showIncident ? ['Incident'] : []), 'Action', 'Status', ''].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
+          <thead><tr><Heads cols={['Requested', ...(showIncident ? ['Incident' as const] : []), 'Action', 'Status', '']} /></tr></thead>
           <tbody>
             {items.map((a) => (
               <tr key={a.id} className={table.tr}>
-                <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">by {a.requested_by_username}</span></td>
+                <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">{tr('by {name}', { name: a.requested_by_username })}</span></td>
                 {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-action-text hover:underline">{incNo(a.incident_number)}</Link></td>}
                 <td className={`${table.td} max-w-64`}>
-                  <span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">block {a.target}</span><DryRun /></span>
-                  {a.result.would_run && <p className="mt-0.5 truncate font-mono text-xs text-ink-2" title={a.result.would_run}>would run: {a.result.would_run}</p>}
+                  <span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{tr('block')} {a.target}</span><DryRun /></span>
+                  {a.result.would_run && <p className="mt-0.5 truncate font-mono text-xs text-ink-2" title={a.result.would_run}>{tr('would run')}: {a.result.would_run}</p>}
                 </td>
                 <td className={table.td}>
-                  <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{a.status.replace('_', ' ')}</Badge>
+                  <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{trState(a.status)}</Badge>
                   <div className="text-xs text-ink-2">
-                    {a.verification.passed !== undefined && <p>verification {a.verification.passed ? 'passed' : 'FAILED'}</p>}
-                    {a.decided_by_username && <p>{a.status === 'rejected' ? 'rejected' : 'approved'} by {a.decided_by_username}</p>}
-                    {a.rolled_back_by_username && <p>rolled back by {a.rolled_back_by_username}</p>}
+                    {a.verification.passed !== undefined && <p>{a.verification.passed ? tr('verification passed') : tr('verification FAILED')}</p>}
+                    {a.decided_by_username && <p>{tr(a.status === 'rejected' ? 'rejected by {name}' : 'approved by {name}', { name: a.decided_by_username })}</p>}
+                    {a.rolled_back_by_username && <p>{tr('rolled back by {name}', { name: a.rolled_back_by_username })}</p>}
                   </div>
                 </td>
                 <td className={`${table.td} whitespace-nowrap text-right`}>
                   {a.status === 'pending_approval' && user?.role === 'admin' && (
                     <>
-                      {a.requested_by !== user.id && <Button disabled={busy} onClick={() => act(a, 'approve')}>Approve</Button>}
-                      <Button variant="ghost" disabled={busy} onClick={() => act(a, 'reject')}>Reject</Button>
+                      {a.requested_by !== user.id && <Button disabled={busy} onClick={() => act(a, 'approve')}>{tr('Approve')}</Button>}
+                      <Button variant="ghost" disabled={busy} onClick={() => act(a, 'reject')}>{tr('Reject')}</Button>
                     </>
                   )}
                   {(a.status === 'verified' || a.status === 'rollback_failed') && user?.role === 'admin' && (
-                    <Button variant="ghost" disabled={busy} onClick={() => act(a, 'rollback')}>Roll back</Button>
+                    <Button variant="ghost" disabled={busy} onClick={() => act(a, 'rollback')}>{tr('Roll back')}</Button>
                   )}
                 </td>
               </tr>
@@ -120,19 +121,19 @@ export function IncidentResponse({ id, ips, canWrite, version, onChanged }: { id
   }
 
   return (
-    <Card title="Response">
+    <Card title={tr('Response')}>
       {canWrite && ips.length > 0 && (
         <form onSubmit={submit} className="mb-3 flex gap-2">
-          <select className={field} value={target || ips[0]} onChange={(e) => setTarget(e.target.value)} aria-label="Target IP">
+          <select className={field} value={target || ips[0]} onChange={(e) => setTarget(e.target.value)} aria-label={tr('Target IP')}>
             {ips.map((ip) => <option key={ip}>{ip}</option>)}
           </select>
-          <Button variant="primary" type="submit" disabled={busy} className="whitespace-nowrap">Request block (dry run)</Button>
+          <Button variant="primary" type="submit" disabled={busy} className="whitespace-nowrap">{tr('Request block (dry run)')}</Button>
         </form>
       )}
-      <div className="mb-3"><DryRun>Nothing outside ARES changes. Requires an allowlisted target and approval by a second admin; the result is verified before it counts.</DryRun></div>
+      <div className="mb-3"><DryRun>{tr('Nothing outside ARES changes. Requires an allowlisted target and approval by a second admin; the result is verified before it counts.')}</DryRun></div>
       {error && <ErrorNote className="mb-2">{error}</ErrorNote>}
       {!items && !error && <Loading />}
-      {items && items.length === 0 && <EmptyState title="No response actions" />}
+      {items && items.length === 0 && <EmptyState title={tr('No response actions')} />}
       {items && items.length > 0 && <ActionsTable items={items} onChanged={onChanged} />}
     </Card>
   )
@@ -167,22 +168,22 @@ export function ResponseCenter() {
   const pending = actions?.filter((a) => a.status === 'pending_approval') ?? []
   return (
     <div className="space-y-4">
-      <PageHeader title="Response Center" subtitle="Policy-checked, approved and verified response actions (dry run)" />
+      <PageHeader title={tr('Response Center')} subtitle={tr('Policy-checked, approved and verified response actions (dry run)')} />
       {error && <ErrorNote>{error}</ErrorNote>}
-      <Card title={actions ? `Awaiting approval (${pending.length})` : 'Awaiting approval'}>
-        {!actions ? !error && <Loading /> : pending.length === 0 ? <EmptyState title="Nothing awaiting approval" /> : <ActionsTable items={pending} onChanged={load} showIncident />}
+      <Card title={actions ? `${tr('Awaiting approval')} (${pending.length})` : tr('Awaiting approval')}>
+        {!actions ? !error && <Loading /> : pending.length === 0 ? <EmptyState title={tr('Nothing awaiting approval')} /> : <ActionsTable items={pending} onChanged={load} showIncident />}
       </Card>
-      <Card title="All actions">
+      <Card title={tr('All actions')}>
         {!actions ? (
           !error && <Loading />
         ) : actions.length === 0 ? (
-          <EmptyState title="No response actions yet" hint="Request one from an incident's Response card." />
+          <EmptyState title={tr('No response actions yet')} hint={tr("Request one from an incident's Response card.")} />
         ) : (
           <ActionsTable items={actions} onChanged={load} showIncident />
         )}
       </Card>
-      <Card title="Target allowlist">
-        <p className="mb-3 text-xs text-ink-2">A response may only target addresses inside these ranges. IPv4 /16 or narrower, IPv6 /48 or narrower.</p>
+      <Card title={tr('Target allowlist')}>
+        <p className="mb-3 text-xs text-ink-2">{tr('A response may only target addresses inside these ranges. IPv4 /16 or narrower, IPv6 /48 or narrower.')}</p>
         {user?.role === 'admin' && (
           <form
             className="mb-3 flex gap-2"
@@ -191,17 +192,17 @@ export function ResponseCenter() {
               call(() => api('/api/response/allowlist', { method: 'POST', body: JSON.stringify({ target, note }) })).then((ok) => { if (ok) { setTarget(''); setNote('') } })
             }}
           >
-            <input className={field} placeholder="IP or CIDR, e.g. 198.51.100.0/24" value={target} onChange={(e) => setTarget(e.target.value)} required aria-label="Allowlist target" />
-            <input className={field} placeholder="Note" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" />
-            <Button variant="primary" type="submit">Add</Button>
+            <input className={field} placeholder={tr('IP or CIDR, e.g. 198.51.100.0/24')} value={target} onChange={(e) => setTarget(e.target.value)} required aria-label={tr('Allowlist target')} />
+            <input className={field} placeholder={tr('Note')} value={note} onChange={(e) => setNote(e.target.value)} aria-label={tr('Note')} />
+            <Button variant="primary" type="submit">{tr('Add')}</Button>
           </form>
         )}
         {!allow && !error && <Loading />}
-        {allow && allow.length === 0 && <EmptyState title="Allowlist is empty" hint="Every response request is denied until an admin adds a range." />}
+        {allow && allow.length === 0 && <EmptyState title={tr('Allowlist is empty')} hint={tr('Every response request is denied until an admin adds a range.')} />}
         {allow && allow.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>
-              <thead><tr>{['Target', 'Note', 'Added', ''].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
+              <thead><tr><Heads cols={['Target', 'Note', 'Added', '']} /></tr></thead>
               <tbody>
                 {allow.map((l) => (
                   <tr key={l.id} className={table.tr}>
@@ -210,7 +211,7 @@ export function ResponseCenter() {
                     <td className={`${table.td} text-ink-2`}>{l.created_by_username}, {when(l.created_at)}</td>
                     <td className={`${table.td} text-right`}>
                       {user?.role === 'admin' && (
-                        <Button variant="ghost" aria-label={`Remove ${l.target}`} onClick={() => window.confirm(`Remove ${l.target} from the allowlist? Requests for targets in this range will be denied unless another entry covers them.`) && call(() => api(`/api/response/allowlist/${l.id}`, { method: 'DELETE' }))}>
+                        <Button variant="ghost" aria-label={tr('Remove {what}', { what: l.target })} onClick={() => window.confirm(tr('Remove {what} from the allowlist? Requests for targets in this range will be denied unless another entry covers them.', { what: l.target })) && call(() => api(`/api/response/allowlist/${l.id}`, { method: 'DELETE' }))}>
                           <Trash2 className="size-4" aria-hidden />
                         </Button>
                       )}

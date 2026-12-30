@@ -19,9 +19,11 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { Role } from './api'
+import type { Key } from './i18n'
 
-export type NavItem = { label: string; path: string; icon: LucideIcon; roles?: Role[] }
-export type NavGroup = { group: string; items: NavItem[] }
+/** Labels are English keys; Layout translates them. */
+export type NavItem = { label: Key; path: string; icon: LucideIcon; roles?: Role[] }
+export type NavGroup = { group: Key; items: NavItem[] }
 
 export const NAV: NavGroup[] = [
   {

@@ -1,22 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { api } from '../api'
+import { tr, trServer, trState } from '../i18n'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, Loading, PageHeader, field, table, ErrorNote } from '../ui'
+import { Badge, Button, Card, EmptyState, Heads, Loading, PageHeader, field, table, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, VERDICT_TONE, when, type IntelResult } from '../soc'
-
-const STATUS_TEXT: Record<string, string> = { rate_limited: 'rate limited', not_configured: 'not configured', disabled: 'disabled', error: 'error' }
 
 /** A provider's answer: verdict + score when it answered, otherwise why it didn't. */
 export function Verdict({ r }: { r: Pick<IntelResult, 'status' | 'verdict' | 'score' | 'error'> }) {
   if (r.status !== 'ok') {
     return (
       <span title={r.error ?? undefined}>
-        <Badge tone={r.status === 'error' ? 'fail' : r.status === 'rate_limited' ? 'warn' : 'neutral'}>{STATUS_TEXT[r.status] ?? r.status}</Badge>
+        <Badge tone={r.status === 'error' ? 'fail' : r.status === 'rate_limited' ? 'warn' : 'neutral'}>{trState(r.status)}</Badge>
       </span>
     )
   }
-  return <Badge tone={VERDICT_TONE[r.verdict ?? 'unknown']}>{r.verdict} · {r.score}</Badge>
+  return <Badge tone={VERDICT_TONE[r.verdict ?? 'unknown']}>{trServer(r.verdict ?? 'unknown')} · {r.score}</Badge>
 }
 
 /** Short "key: value" line from a provider summary, skipping empty values. */
@@ -31,15 +30,15 @@ export function IntelTable({ results }: { results: IntelResult[] }) {
   return (
     <div className={table.wrap}>
       <table className={table.table}>
-        <thead><tr>{['Provider', 'Verdict', 'Details', 'Checked'].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
+        <thead><tr><Heads cols={['Provider', 'Verdict', 'Details', 'Checked']} /></tr></thead>
         <tbody>
           {results.map((r) => (
             <tr key={r.provider} className={table.tr}>
               <td className={`${table.td} font-medium`}>{INTEGRATION_LABEL[r.provider] ?? r.provider}</td>
               <td className={table.td}><Verdict r={r} /></td>
-              <td className={`${table.td} text-ink-2`}>{r.status === 'ok' ? summaryText(r.summary) : r.error ?? ''}</td>
+              <td className={`${table.td} text-ink-2`}>{r.status === 'ok' ? summaryText(r.summary) : trServer(r.error ?? '')}</td>
               <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>
-                {r.looked_up_at ? `${when(r.looked_up_at)}${r.cached ? ' (cached)' : ''}` : '—'}
+                {r.looked_up_at ? `${when(r.looked_up_at)}${r.cached ? ` ${tr('(cached)')}` : ''}` : '—'}
               </td>
             </tr>
           ))}
@@ -95,26 +94,26 @@ export function ThreatIntel() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Threat Intelligence" subtitle="IP reputation from VirusTotal, AlienVault OTX and AbuseIPDB" />
+      <PageHeader title={tr('Threat Intelligence')} subtitle={tr('IP reputation from VirusTotal, AlienVault OTX and AbuseIPDB')} />
       {canWrite && (
-        <Card title="Look up an IP">
+        <Card title={tr('Look up an IP')}>
           <form onSubmit={submit} className="flex gap-2">
-            <input className={field} placeholder="Public IPv4 or IPv6 address" value={ip} onChange={(e) => setIp(e.target.value)} required aria-label="IP address" />
-            <Button variant="primary" type="submit" disabled={busy}>Look up</Button>
+            <input className={field} placeholder={tr('Public IPv4 or IPv6 address')} value={ip} onChange={(e) => setIp(e.target.value)} required aria-label={tr('IP address')} />
+            <Button variant="primary" type="submit" disabled={busy}>{tr('Look up')}</Button>
           </form>
-          <p className="mt-2 text-xs text-ink-2">Private, lab and reserved addresses are never sent to providers. Results are cached for 24 hours.</p>
+          <p className="mt-2 text-xs text-ink-2">{tr('Private, lab and reserved addresses are never sent to providers. Results are cached for 24 hours.')}</p>
           {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
           {result && <div className="mt-4"><p className="mb-2 font-mono text-xs text-ink-2">{result.ip}</p><IntelTable results={result.results} /></div>}
         </Card>
       )}
-      <Card title="Lookup history">
+      <Card title={tr('Lookup history')}>
         {loadError && <ErrorNote>{loadError}</ErrorNote>}
         {!loaded && <Loading />}
-        {loaded && !loadError && rows.length === 0 && <EmptyState title="No lookups yet" hint="Look up an IP here or enrich an incident." />}
+        {loaded && !loadError && rows.length === 0 && <EmptyState title={tr('No lookups yet')} hint={tr('Look up an IP here or enrich an incident.')} />}
         {rows.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>
-              <thead><tr>{['Checked', 'IP', 'Provider', 'Verdict', 'Details'].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
+              <thead><tr><Heads cols={['Checked', 'IP', 'Provider', 'Verdict', 'Details']} /></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className={table.tr}>
@@ -122,7 +121,7 @@ export function ThreatIntel() {
                     <td className={`${table.td} font-mono text-xs`}>{r.ip}</td>
                     <td className={table.td}>{INTEGRATION_LABEL[r.provider] ?? r.provider}</td>
                     <td className={table.td}><Verdict r={r} /></td>
-                    <td className={`${table.td} text-ink-2`}>{r.status === 'ok' ? summaryText(r.summary) : r.error ?? ''}</td>
+                    <td className={`${table.td} text-ink-2`}>{r.status === 'ok' ? summaryText(r.summary) : trServer(r.error ?? '')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -131,7 +130,7 @@ export function ThreatIntel() {
         )}
         {next && (
           <div className="mt-4 flex justify-center">
-            <Button onClick={() => load(next)}><ChevronDown className="size-4" aria-hidden /> Load older</Button>
+            <Button onClick={() => load(next)}><ChevronDown className="size-4" aria-hidden /> {tr('Load older')}</Button>
           </div>
         )}
       </Card>

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Siren } from 'lucide-react'
 import { api } from '../api'
+import { tr, trServer } from '../i18n'
 import { useAuth } from '../auth'
-import { Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
+import { Button, Card, EmptyState, Heads, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
 import { qs, when, type EventRow, type Page } from '../soc'
 import { CreateIncident } from './Incidents'
 
@@ -59,14 +60,14 @@ export function LiveMonitoring() {
   return (
     <div>
       <PageHeader
-        title="Live Monitoring"
-        subtitle={`Normalized security events · refreshes every ${POLL_MS / 1000}s`}
+        title={tr('Live Monitoring')}
+        subtitle={tr('Normalized security events · refreshes every {n}s', { n: POLL_MS / 1000 })}
         actions={canWrite && (
           <Button
             variant="primary" disabled={picked.size === 0 || creating} onClick={() => setCreating(true)}
-            title={picked.size === 0 ? 'Select events in the table first' : undefined}
+            title={picked.size === 0 ? tr('Select events in the table first') : undefined}
           >
-            <Siren className="size-4" aria-hidden /> Create incident ({picked.size})
+            <Siren className="size-4" aria-hidden /> {tr('Create incident ({n})', { n: picked.size })}
           </Button>
         )}
       />
@@ -81,24 +82,24 @@ export function LiveMonitoring() {
       )}
       <Card>
         <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <input className={field} placeholder="Source (e.g. wazuh)" value={source} onChange={(e) => setSource(e.target.value.trim())} aria-label="Source" />
-          <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value)} aria-label="Severity">
-            <option value="">All severities</option>
-            {['info', 'low', 'medium', 'high', 'critical'].map((s) => <option key={s}>{s}</option>)}
+          <input className={field} placeholder={tr('Source (e.g. wazuh)')} value={source} onChange={(e) => setSource(e.target.value.trim())} aria-label={tr('Source')} />
+          <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value)} aria-label={tr('Severity')}>
+            <option value="">{tr('All severities')}</option>
+            {['info', 'low', 'medium', 'high', 'critical'].map((s) => <option key={s} value={s}>{trServer(s)}</option>)}
           </select>
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
         {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && (
-          <EmptyState title="No events received" hint="Events arrive here once Wazuh is connected (see Integrations) or a client posts to /api/events." />
+          <EmptyState title={tr('No events received')} hint={tr('Events arrive here once Wazuh is connected (see Integrations) or a client posts to /api/events.')} />
         )}
         {rows.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>
               <thead>
                 <tr>
-                  {canWrite && <th className={table.th}><span className="sr-only">Select</span></th>}
-                  {['Received', 'Source', 'Severity', 'Category', 'Title', 'Host', 'Src IP', 'User'].map((h) => <th key={h} className={table.th}>{h}</th>)}
+                  {canWrite && <th className={table.th}><span className="sr-only">{tr('Select')}</span></th>}
+                  <Heads cols={['Received', 'Source', 'Severity', 'Category', 'Title', 'Host', 'Src IP', 'User']} />
                 </tr>
               </thead>
               <tbody>
@@ -106,7 +107,7 @@ export function LiveMonitoring() {
                   <tr key={e.id} className={table.tr}>
                     {canWrite && (
                       <td className={table.td}>
-                        <input type="checkbox" checked={picked.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.title}`} />
+                        <input type="checkbox" checked={picked.has(e.id)} onChange={() => toggle(e.id)} aria-label={tr('Select {what}', { what: e.title })} />
                       </td>
                     )}
                     <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(e.received_at)}</td>
@@ -125,7 +126,7 @@ export function LiveMonitoring() {
         )}
         {next && (
           <div className="mt-4 flex justify-center">
-            <Button onClick={() => load(next)}><ChevronDown className="size-4" aria-hidden /> Load older</Button>
+            <Button onClick={() => load(next)}><ChevronDown className="size-4" aria-hidden /> {tr('Load older')}</Button>
           </div>
         )}
       </Card>

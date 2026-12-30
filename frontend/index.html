@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ARES SOAR</title>
+    <script>
+      // Saved theme and language, applied before the first paint. Keys are shared with prefs.tsx and i18n.ts.
+      try {
+        if (localStorage.getItem('ares.theme') === 'light') document.documentElement.dataset.theme = 'light'
+        if (localStorage.getItem('ares.lang') === 'id') document.documentElement.lang = 'id'
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
