@@ -124,7 +124,8 @@ fn effective(st: &AppState, env: &IntelProvider, s: Option<&Stored>) -> (IntelPr
         return (p, src);
     };
     p.enabled = s.enabled;
-    if let Some(u) = &s.base_url {
+    // An address set in ARES only goes with a key set in ARES: never send the .env key there.
+    if let (Some(u), Some(_)) = (&s.base_url, &s.api_key_enc) {
         p.base_url = u.clone();
     }
     let src = match &s.api_key_enc {
@@ -191,7 +192,7 @@ async fn item(st: &AppState, name: &str) -> Result<Value, AppError> {
         "key_source": source,
         "key_last4": last4,
         "base_url": p.base_url,
-        "base_url_overridden": s.and_then(|s| s.base_url.as_ref()).is_some(),
+        "base_url_overridden": s.is_some_and(|s| s.base_url.is_some() && s.api_key_enc.is_some()),
         "updated_by_username": s.and_then(|s| s.updated_by_username.clone()),
         "updated_at": s.map(|s| s.updated_at),
         "health": health.map(|(status, at, error)| json!({ "status": status, "at": at, "error": error })),
@@ -276,6 +277,8 @@ async fn update(
     let base_url = match &r.base_url {
         Some(Some(u)) if !u.trim().is_empty() => Some(Some(check_url(u)?)),
         Some(_) => Some(None),
+        // The address was only for the key being removed.
+        None if r.clear_key => Some(None),
         None => None,
     };
     let mut tx = st.db.begin().await.map_err(db_err)?;
@@ -290,6 +293,22 @@ async fn update(
     .await
     .map_err(db_err)?;
     let key_changed = new_key.is_some() || r.clear_key;
+    if let (Some(new), None) = (&base_url, &new_key) {
+        let (old, has_key): (Option<String>, bool) = sqlx::query_as(
+            "SELECT base_url, api_key_enc IS NOT NULL FROM integration_settings WHERE name = $1",
+        )
+        .bind(&name)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        let keeps_key = has_key && !r.clear_key;
+        // Otherwise an edit could send a key nobody can read to a host of the editor's choosing.
+        if (keeps_key && *new != old) || (!keeps_key && new.is_some()) {
+            return Err(AppError::BadRequest(
+                "enter the API key again when changing the provider or base URL".into(),
+            ));
+        }
+    }
     if key_changed {
         let (blob, l4) = match new_key {
             Some((b, l)) => (Some(b), l),

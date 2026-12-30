@@ -41,11 +41,14 @@ function health(s: Setting): [Tone, Key] {
 function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptionReady: boolean; onChanged: () => void }) {
   const [editing, setEditing] = useState(false)
   const [key, setKey] = useState('')
-  const [url, setUrl] = useState(s.base_url_overridden ? s.base_url : '')
+  const savedUrl = s.base_url_overridden ? s.base_url : ''
+  const [url, setUrl] = useState(savedUrl)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [tested, setTested] = useState<IntelResult | null>(null)
   const [tone, label] = health(s)
+  // A key never follows an address change; the server refuses it too.
+  const moved = url.trim() !== savedUrl
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true)
@@ -100,14 +103,14 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
         <form onSubmit={save} className="mt-3 space-y-2">
           <input
             className={field} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)}
-            placeholder={encryptionReady ? tr('New API key (leave empty to keep the current one)') : tr('Set ENCRYPTION_KEY in .env to store keys here')}
-            disabled={!encryptionReady} aria-label={`${s.name} API key`}
+            placeholder={encryptionReady ? moved ? tr('Enter the API key again for the new address') : tr('New API key (leave empty to keep the current one)') : tr('Set ENCRYPTION_KEY in .env to store keys here')}
+            required={moved} disabled={!encryptionReady} aria-label={`${s.name} API key`}
           />
-          <input className={field} value={url} onChange={(e) => setUrl(e.target.value)} placeholder={tr('Base URL (empty = default or .env)')} aria-label={`${s.name} base URL`} />
+          <input className={field} value={url} disabled={!encryptionReady} onChange={(e) => setUrl(e.target.value)} placeholder={tr('Base URL (empty = default or .env)')} aria-label={`${s.name} base URL`} />
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" type="submit" disabled={busy}>{tr('Save')}</Button>
             {s.key_source === 'ares' || s.key_source === 'unreadable' ? (
-              <Button type="button" variant="ghost" disabled={busy} onClick={() => window.confirm(tr('Remove the stored {name} key? It cannot be recovered; ARES falls back to the key in .env, if any.', { name: INTEGRATION_LABEL[s.name] ?? s.name })) && run(() => put({ clear_key: true }))}>{tr('Remove stored key')}</Button>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => window.confirm(tr('Remove the stored {name} key and its custom address, if any? The key cannot be recovered; ARES falls back to .env.', { name: INTEGRATION_LABEL[s.name] ?? s.name })) && run(() => put({ clear_key: true })).then((ok) => { if (ok) setEditing(false) })}>{tr('Remove stored key')}</Button>
             ) : null}
             <Button type="button" variant="ghost" onClick={() => setEditing(false)}>{tr('Cancel')}</Button>
           </div>
@@ -122,7 +125,7 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
       )}
 
       <div className="mt-3 flex gap-2">
-        {!editing && <Button className="flex-1" disabled={busy} onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden /> {tr('Edit')}</Button>}
+        {!editing && <Button className="flex-1" disabled={busy} onClick={() => { setUrl(savedUrl); setKey(''); setEditing(true) }}><Pencil className="size-4" aria-hidden /> {tr('Edit')}</Button>}
         <Button
           disabled={busy || s.key_source === 'none' || s.key_source === 'unreadable'}
           onClick={() => run(async () => setTested(await api<IntelResult>(`/api/settings/intel/${s.name}/test`, { method: 'POST', body: '{}' })))}

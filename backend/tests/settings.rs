@@ -171,7 +171,47 @@ async fn stored_key_overrides_env_is_encrypted_and_can_be_cleared() {
     .await
     .unwrap();
     assert!(n >= 2);
+    address_change_needs_the_key(&app, &st, &admin).await;
     reset(&app, &admin).await;
+}
+
+/// Runs inside the test that owns the shared settings.
+async fn address_change_needs_the_key(app: &Router, st: &ares_backend::app::AppState, c: &str) {
+    let evil = "http://evil.example";
+    let set = |b: Value| put(app, c, "abuseipdb", b);
+    // The .env key stays with the .env address, also when a removal is combined with an address.
+    for b in [
+        json!({ "base_url": evil }),
+        json!({ "base_url": evil, "clear_key": true }),
+    ] {
+        assert_eq!(set(b).await.0, StatusCode::BAD_REQUEST);
+    }
+    let own = "https://own.example";
+    let (s, b) = set(json!({ "base_url": own, "api_key": "stored-key-0123456789" })).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["base_url"], own);
+    for u in [json!(evil), Value::Null] {
+        assert_eq!(
+            set(json!({ "base_url": u })).await.0,
+            StatusCode::BAD_REQUEST,
+            "a stored key does not follow an address change"
+        );
+    }
+    let (s, b) = set(json!({ "base_url": own })).await;
+    assert_eq!((s, &b["key_source"]), (StatusCode::OK, &json!("ares")));
+    // Removing the key removes its address.
+    let (_, b) = set(json!({ "clear_key": true })).await;
+    assert_eq!(b["key_source"], "env");
+    assert_eq!(b["base_url_overridden"], false);
+    // A row saved before this rule existed: its address is ignored for the .env key.
+    sqlx::query("UPDATE integration_settings SET base_url = $1 WHERE name = 'abuseipdb'")
+        .bind(evil)
+        .execute(&st.db)
+        .await
+        .unwrap();
+    let (_, _, b) = send(app, get_with("/api/settings/intel", c)).await;
+    assert_ne!(item(&b, "abuseipdb")["base_url"], evil);
+    assert_eq!(test_conn(app, c, "abuseipdb").await["status"], "ok");
 }
 
 #[tokio::test]
