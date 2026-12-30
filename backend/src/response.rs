@@ -181,9 +181,9 @@ async fn disallow(
 // ---------- policy ----------
 
 #[derive(Serialize, Clone)]
-struct Check {
-    name: &'static str,
-    passed: bool,
+pub(crate) struct Check {
+    pub name: &'static str,
+    pub passed: bool,
     detail: String,
 }
 
@@ -288,7 +288,7 @@ async fn target_checks(
     ])
 }
 
-fn denied(checks: &[Check]) -> Response {
+pub(crate) fn denied(checks: &[Check]) -> Response {
     (
         StatusCode::FORBIDDEN,
         Json(json!({ "error": "policy_denied", "message": "response policy denied this action", "checks": checks })),
@@ -368,7 +368,7 @@ pub(crate) struct ActionOut {
     incident_number: i64,
     playbook: String,
     action: String,
-    target: String,
+    pub target: String,
     mode: String,
     status: String,
     policy: Value,
@@ -463,7 +463,7 @@ async fn request(
     Ok(
         match create(&st, &caller, client, incident, target, None).await? {
             Created::Pending(out) => (StatusCode::CREATED, Json(out)).into_response(),
-            Created::Denied(res) => res,
+            Created::Denied(checks) => denied(&checks),
         },
     )
 }
@@ -515,7 +515,7 @@ pub(crate) async fn eligible(
 pub(crate) enum Created {
     Pending(Box<ActionOut>),
     /// The policy said no; already audited.
-    Denied(Response),
+    Denied(Vec<Check>),
 }
 
 /// Policy checks, then a pending request with its timeline and audit rows. The only way in, for
@@ -542,7 +542,7 @@ pub(crate) async fn create(
             details,
         )
         .await?;
-        return Ok(Created::Denied(denied(&checks)));
+        return Ok(Created::Denied(checks));
     }
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO response_actions (incident_id, playbook, action, target, mode, status, policy, requested_by, ai_proposal)

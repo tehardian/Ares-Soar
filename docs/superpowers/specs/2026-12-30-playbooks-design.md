@@ -1,6 +1,6 @@
 # Multi-step Playbooks: Design
 
-Date: 2026-12-30. Status: waiting for the owner's approval. No code is written yet.
+Date: 2026-12-30. Status: approved by the owner on 2026-12-30.
 
 ## Intent
 Admins build a playbook in the UI from steps that ARES already knows how to do. An analyst runs it on an incident. ARES carries out the steps in order, records each result, and stops for a person before anything that changes state. Today the only playbook is fixed in code and has one action.

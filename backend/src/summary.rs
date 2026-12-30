@@ -80,7 +80,7 @@ pub(crate) async fn context(st: &AppState, id: Uuid) -> Result<Context, AppError
     let incident = json!(fetch(&mut conn, id).await?);
     let mut timeline = sqlx::query_as::<_, Entry>(
         "SELECT at, actor_username, kind, body FROM incident_timeline
-         WHERE incident_id = $1 AND kind <> 'ai_summary' AND NOT data ? 'ai_proposal'
+         WHERE incident_id = $1 AND kind NOT IN ('ai_summary', 'playbook') AND NOT data ? 'ai_proposal'
          ORDER BY id DESC LIMIT 100",
     )
     .bind(id)
@@ -105,7 +105,7 @@ pub(crate) async fn context(st: &AppState, id: Uuid) -> Result<Context, AppError
     })
 }
 
-async fn summarize(
+pub(crate) async fn summarize(
     State(st): State<AppState>,
     ClientIp(ip): ClientIp,
     caller: AuthUser,

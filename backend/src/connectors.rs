@@ -224,7 +224,7 @@ async fn cortex(
     Ok(Json(data))
 }
 
-async fn shuffle(
+pub(crate) async fn shuffle(
     State(st): State<AppState>,
     ClientIp(ip): ClientIp,
     caller: AuthUser,

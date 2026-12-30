@@ -52,7 +52,7 @@ fn ips_of(events: &[EventOut]) -> (Vec<IpAddr>, Vec<IpAddr>) {
     all.into_iter().partition(|ip| is_public(*ip))
 }
 
-async fn enrich(
+pub(crate) async fn enrich(
     State(st): State<AppState>,
     ClientIp(client): ClientIp,
     caller: AuthUser,

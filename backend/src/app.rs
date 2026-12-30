@@ -69,6 +69,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::metrics::router())
         .merge(crate::inventory::router())
         .merge(crate::connectors::router())
+        .merge(crate::playbooks::router())
         .layer(RequestBodyLimitLayer::new(64 * 1024))
         // Evidence uploads get their own body cap; layers above don't reach routes merged after them.
         .merge(

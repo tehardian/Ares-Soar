@@ -18,7 +18,7 @@ use crate::error::AppError;
 use crate::events::{EventOut, db_err, len_in, limit_of, one_of};
 use crate::users::model::Role;
 
-const SEVERITIES: &[&str] = &["low", "medium", "high", "critical"];
+pub(crate) const SEVERITIES: &[&str] = &["low", "medium", "high", "critical"];
 const DISPOSITIONS: &[&str] = &["true_positive", "false_positive", "benign"];
 const STATUSES: &[&str] = &["open", "investigating", "contained", "resolved", "closed"];
 const WRITERS: &[Role] = &[Role::Admin, Role::Analyst];

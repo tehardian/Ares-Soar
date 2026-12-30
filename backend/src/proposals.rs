@@ -158,8 +158,33 @@ async fn propose(
     caller.require(&[Role::Admin, Role::Analyst])?;
     let lang = r.lang.as_deref().unwrap_or("en");
     one_of("lang", lang, &["en", "id"])?;
-    let target = ready_target(&st).await?;
-    let ctx = context(&st, id).await?;
+    Ok(match ask(&st, &caller, ip, id, lang).await? {
+        Proposed::Request(Created::Pending(action)) => {
+            (StatusCode::CREATED, Json(json!({ "action": action }))).into_response()
+        }
+        Proposed::Request(Created::Denied(checks)) => response::denied(&checks),
+        Proposed::Nothing(reason) => {
+            Json(json!({ "action": null, "reason": reason })).into_response()
+        }
+    })
+}
+
+pub(crate) enum Proposed {
+    Request(Created),
+    /// The model proposes no action, for this reason.
+    Nothing(String),
+}
+
+/// Asks the active model, checks its answer and makes the request, all in `caller`'s name.
+pub(crate) async fn ask(
+    st: &AppState,
+    caller: &AuthUser,
+    ip: IpAddr,
+    id: Uuid,
+    lang: &str,
+) -> Result<Proposed, AppError> {
+    let target = ready_target(st).await?;
+    let ctx = context(st, id).await?;
 
     let mut ips: Vec<IpAddr> = Vec::new();
     for a in ctx.events.iter().flat_map(addresses) {
@@ -168,7 +193,7 @@ async fn propose(
         }
     }
     // Refuses here, before anything leaves ARES, when nothing may be blocked.
-    let candidates = response::eligible(&st, id, &ips).await?;
+    let candidates = response::eligible(st, id, &ips).await?;
 
     let events: Vec<Value> = ctx
         .events
@@ -227,18 +252,18 @@ async fn propose(
     }
     // Every result is audited too, whatever it is.
     let done = async {
-        record_health(&st, &target, result.as_ref().err()).await?;
+        record_health(st, &target, result.as_ref().err()).await?;
         let failed = |why: &str| AppError::BadGateway(format!("AI analyst failed: {why}"));
         let answer = result.map_err(|llm::Failure(why)| failed(&why))?;
         if answer.truncated {
             return Err(failed("the model's answer was cut off"));
         }
         let v = judge(&answer.text, &candidates, &ctx.events).map_err(failed)?;
-        settle(&st, &caller, ip, id, v, &ctx.events, &mut meta).await
+        settle(st, caller, ip, id, v, &ctx.events, &mut meta).await
     }
     .await;
     let outcome = match &done {
-        Ok(res) if res.status() == StatusCode::FORBIDDEN => {
+        Ok(Proposed::Request(Created::Denied(_))) => {
             meta["error"] = json!("response policy denied this action");
             Outcome::Denied
         }
@@ -261,7 +286,7 @@ async fn settle(
     v: Verdict,
     events: &[Ev],
     meta: &mut Value,
-) -> Result<Response, AppError> {
+) -> Result<Proposed, AppError> {
     let cited: Vec<Value> = v
         .cited
         .iter()
@@ -280,20 +305,16 @@ async fn settle(
         let data = json!({ "ai_proposal": proposal });
         timeline(&mut tx, incident, caller, "response", &body, data).await?;
         tx.commit().await.map_err(db_err)?;
-        return Ok(Json(json!({ "action": null, "reason": v.reason })).into_response());
+        return Ok(Proposed::Nothing(v.reason));
     };
     meta["decision"] = json!("propose");
     meta["target"] = json!(target);
     // Same checks, insert and records as a request written by a person, run again after the model call.
-    Ok(
-        match response::create(st, caller, client, incident, target, Some(proposal)).await? {
-            Created::Pending(action) => {
-                meta["action_id"] = json!(action.id);
-                (StatusCode::CREATED, Json(json!({ "action": action }))).into_response()
-            }
-            Created::Denied(res) => res,
-        },
-    )
+    let made = response::create(st, caller, client, incident, target, Some(proposal)).await?;
+    if let Created::Pending(action) = &made {
+        meta["action_id"] = json!(action.id);
+    }
+    Ok(Proposed::Request(made))
 }
 
 #[cfg(test)]

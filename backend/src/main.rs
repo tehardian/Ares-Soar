@@ -65,6 +65,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
     let addr = SocketAddr::new(config.host, config.port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, "ares-backend listening");
+    ares_backend::playbook_runner::spawn(state.clone());
     axum::serve(
         listener,
         router(state).into_make_service_with_connect_info::<SocketAddr>(),
