@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Siren } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Button, Card, EmptyState, PageHeader, SeverityMark, field, table } from '../ui'
+import { Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table } from '../ui'
 import { qs, when, type EventRow, type Page } from '../soc'
 import { CreateIncident } from './Incidents'
 
@@ -58,7 +58,18 @@ export function LiveMonitoring() {
 
   return (
     <div>
-      <PageHeader title="Live Monitoring" subtitle={`Normalized security events · refreshes every ${POLL_MS / 1000}s`} />
+      <PageHeader
+        title="Live Monitoring"
+        subtitle={`Normalized security events · refreshes every ${POLL_MS / 1000}s`}
+        actions={canWrite && (
+          <Button
+            variant="primary" disabled={picked.size === 0 || creating} onClick={() => setCreating(true)}
+            title={picked.size === 0 ? 'Select events in the table first' : undefined}
+          >
+            <Siren className="size-4" aria-hidden /> Create incident ({picked.size})
+          </Button>
+        )}
+      />
       {creating && (
         <CreateIncident
           eventIds={[...picked]}
@@ -68,13 +79,7 @@ export function LiveMonitoring() {
           }}
         />
       )}
-      <Card
-        action={canWrite && picked.size > 0 && !creating && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Siren className="size-4" aria-hidden /> Create incident ({picked.size})
-          </Button>
-        )}
-      >
+      <Card>
         <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <input className={field} placeholder="Source (e.g. wazuh)" value={source} onChange={(e) => setSource(e.target.value.trim())} aria-label="Source" />
           <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value)} aria-label="Severity">
@@ -83,6 +88,7 @@ export function LiveMonitoring() {
           </select>
         </div>
         {error && <p role="alert" className="text-danger">{error}</p>}
+        {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && (
           <EmptyState title="No events received" hint="Events arrive here once an integration (Phase 3) or POST /api/events sends them." />
         )}

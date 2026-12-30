@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, Plus } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, PageHeader, SeverityMark, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table } from '../ui'
 import { SEVERITIES, STATUSES, STATUS_TONE, incNo, qs, when, type Incident, type Page, type Severity } from '../soc'
 
 export function Incidents() {
@@ -41,15 +41,17 @@ export function Incidents() {
 
   return (
     <div>
-      <PageHeader title="Incidents" subtitle="Track, triage and resolve security incidents" />
-      {creating && <CreateIncident onDone={() => { setCreating(false); load(null) }} />}
-      <Card
-        action={canWrite && !creating && (
-          <Button variant="primary" onClick={() => setCreating(true)}>
+      <PageHeader
+        title="Incidents"
+        subtitle="Track, triage and resolve security incidents"
+        actions={canWrite && (
+          <Button variant="primary" disabled={creating} onClick={() => setCreating(true)}>
             <Plus className="size-4" aria-hidden /> New incident
           </Button>
         )}
-      >
+      />
+      {creating && <CreateIncident onDone={() => { setCreating(false); load(null) }} />}
+      <Card>
         <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <input className={field} placeholder="Search title…" value={filters.q} onChange={set('q')} aria-label="Search" />
           <select className={field} value={filters.status} onChange={set('status')} aria-label="Status">
@@ -67,6 +69,7 @@ export function Incidents() {
           </select>
         </div>
         {error && <p role="alert" className="text-danger">{error}</p>}
+        {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && (
           <EmptyState title="No incidents" hint={canWrite ? 'Create one, or raise one from Live Monitoring.' : undefined} />
         )}

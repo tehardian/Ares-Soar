@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { UserPlus } from 'lucide-react'
 import { api, type Role } from '../api'
-import { Badge, Button, Card, PageHeader, field, table } from '../ui'
+import { Badge, Button, Card, Loading, PageHeader, field, table } from '../ui'
 import { useAuth } from '../auth'
+import { when } from '../soc'
 
 type User = { id: string; username: string; role: Role; is_active: boolean; created_at: string }
 const ROLES: Role[] = ['admin', 'analyst', 'read_only']
 
 export function Users() {
   const { user: me } = useAuth()
-  const [users, setUsers] = useState<User[]>([])
+  const [users, setUsers] = useState<User[] | null>(null)
   const [error, setError] = useState('')
   const [form, setForm] = useState({ username: '', password: '', role: 'analyst' as Role })
 
@@ -67,11 +68,12 @@ export function Users() {
         </form>
       </Card>
       <Card title="Accounts">
-        <div className={table.wrap}>
+        {!users && !error && <Loading />}
+        {users && <div className={table.wrap}>
           <table className={table.table}>
             <thead>
               <tr>
-                {["Username", "Role", "Status", "Created"].map((h) => <th key={h} className={table.th}>{h}</th>)}
+                {["Username", "Role", "Status", "Created (UTC)"].map((h) => <th key={h} className={table.th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -83,7 +85,7 @@ export function Users() {
                       {u.username} {self && <Badge tone="action">you</Badge>}
                     </td>
                     <td className={table.td}>
-                      <select className={`${field} w-36 py-1`} aria-label={`Role for ${u.username}`} value={u.role} disabled={self}
+                      <select className={`${field} w-36!`} aria-label={`Role for ${u.username}`} value={u.role} disabled={self}
                         onChange={(e) => window.confirm(`Change ${u.username} from ${u.role} to ${e.target.value}?`) && patch(u.id, { role: e.target.value as Role })}>
                         {ROLES.map((r) => <option key={r}>{r}</option>)}
                       </select>
@@ -95,13 +97,13 @@ export function Users() {
                         <Badge tone={u.is_active ? "ok" : "neutral"}>{u.is_active ? "active" : "disabled"}</Badge>
                       </label>
                     </td>
-                    <td className={`${table.td} text-muted tabular-nums`}>{new Date(u.created_at).toLocaleDateString()}</td>
+                    <td className={`${table.td} text-muted tabular-nums`}>{when(u.created_at)}</td>
                   </tr>
                 )
               })}
             </tbody>
           </table>
-        </div>
+        </div>}
       </Card>
     </div>
   )

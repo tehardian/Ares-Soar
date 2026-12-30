@@ -7,7 +7,7 @@ import { IncidentAnalysis } from './IncidentAnalysis'
 import { IncidentResponse } from './Response'
 import { IncidentEvidence } from './Evidence'
 import { IncidentConnectors } from './Connectors'
-import { Badge, Button, Card, EmptyState, SeverityMark, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, SeverityMark, field, table } from '../ui'
 import {
   NEXT_STATUS, SEVERITIES, STATUS_TONE, incNo, when,
   type EventRow, type Incident, type Severity, type Status, type TimelineEntry,
@@ -63,7 +63,7 @@ export function IncidentDetail() {
     act(() => api(`/api/incidents/${id}/comments`, { method: 'POST', body: JSON.stringify({ body: comment }) }).then(() => setComment('')))
   }
 
-  if (!d) return error ? <p role="alert" className="text-danger">{error}</p> : null
+  if (!d) return error ? <p role="alert" className="text-danger">{error}</p> : <Loading />
   const inc = d.incident
   const canWrite = user?.role !== 'read_only' && inc.status !== 'closed'
 
@@ -121,16 +121,6 @@ export function IncidentDetail() {
               </div>
             )}
           </Card>
-          <IncidentAnalysis id={inc.id} canWrite={canWrite} version={d.timeline.length} onChanged={load} />
-          <IncidentResponse
-            id={inc.id}
-            ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]}
-            canWrite={canWrite}
-            version={d.timeline.length}
-            onChanged={load}
-          />
-          <IncidentEvidence id={inc.id} canWrite={canWrite} onChanged={load} />
-          <IncidentConnectors id={inc.id} ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]} canWrite={canWrite} onChanged={load} />
           <Card
             title="Timeline"
             action={canWrite && (
@@ -155,12 +145,22 @@ export function IncidentDetail() {
             {canWrite && (
               <form onSubmit={addComment} className="mt-4 flex gap-2">
                 <input className={field} placeholder="Add a comment…" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={5000} aria-label="Comment" />
-                <Button type="submit" variant="primary" disabled={busy || !comment.trim()}>
+                <Button type="submit" disabled={busy || !comment.trim()}>
                   <MessageSquare className="size-4" aria-hidden /> Post
                 </Button>
               </form>
             )}
           </Card>
+          <IncidentAnalysis id={inc.id} canWrite={canWrite} version={d.timeline.length} onChanged={load} />
+          <IncidentResponse
+            id={inc.id}
+            ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]}
+            canWrite={canWrite}
+            version={d.timeline.length}
+            onChanged={load}
+          />
+          <IncidentEvidence id={inc.id} canWrite={canWrite} onChanged={load} />
+          <IncidentConnectors id={inc.id} ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]} canWrite={canWrite} onChanged={load} />
         </div>
 
         <Card title="Details" className="h-fit">

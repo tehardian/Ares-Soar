@@ -30,6 +30,7 @@ export function Layout() {
   const { pathname } = useLocation()
   if (!user) return null
   const current = ALL_ITEMS.find((i) => i.path === pathname || (i.path !== '/' && pathname.startsWith(`${i.path}/`)))
+  const group = NAV.find((g) => g.items.some((i) => i === current))?.group
 
   return (
     <div className="grid min-h-screen grid-cols-[232px_1fr] grid-rows-[48px_1fr]">
@@ -67,7 +68,7 @@ export function Layout() {
       </nav>
 
       <header className="flex items-center justify-between border-b border-line-1 bg-surface-1 px-6">
-        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{current?.label ?? ''}</div>
+        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{current && `${group} / ${current.label}`}</div>
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-2 text-xs text-ink-2" title={ready.detail}>
             <StatusDot ok={ready.ok} />

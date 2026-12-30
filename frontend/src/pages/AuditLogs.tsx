@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Button, Card, EmptyState, PageHeader, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, PageHeader, table } from '../ui'
+import { when } from '../soc'
 
 type Row = {
   id: number
@@ -45,13 +46,14 @@ export function AuditLogs() {
       <PageHeader title="Audit Logs" subtitle="Append-only record of every security-relevant action" />
       <Card>
         {error && <p role="alert" className="text-danger">{error}</p>}
+        {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && <EmptyState title="No audit events yet" />}
         {rows.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>
               <thead>
                 <tr>
-                  {["Time", "Actor", "Action", "Target", "Outcome", "IP", "Details"].map((h) => (
+                  {["Time (UTC)", "Actor", "Action", "Target", "Outcome", "IP", "Details"].map((h) => (
                     <th key={h} className={table.th}>{h}</th>
                   ))}
                 </tr>
@@ -59,7 +61,7 @@ export function AuditLogs() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className={table.tr}>
-                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{new Date(r.at).toLocaleString()}</td>
+                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(r.at)}</td>
                     <td className={`${table.td} font-medium`}>{r.actor_username}</td>
                     <td className={`${table.td} font-mono text-xs`}>{r.action}</td>
                     <td className={`${table.td} font-mono text-xs text-muted`}>{r.target_type ? `${r.target_type}:${r.target_id ?? ""}` : ""}</td>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { Badge, Card, DryRun, EmptyState, PageHeader, SeverityMark, table, type SeverityLevel } from '../ui'
+import { Badge, Card, DryRun, EmptyState, Loading, PageHeader, SeverityMark, table, type SeverityLevel } from '../ui'
 import { incNo, when } from '../soc'
 
 function useList<T>(path: string, key: string) {
@@ -25,14 +25,16 @@ export function Agents() {
       <PageHeader title="Agents" subtitle="Hosts that reported events, derived from ingested data" />
       {error && <p role="alert" className="text-state-fail">{error}</p>}
       <Card flush>
-        {items && items.length === 0 ? (
+        {!items ? (
+          !error && <Loading />
+        ) : items.length === 0 ? (
           <EmptyState title="No hosts seen yet" hint="Hosts appear when an ingested event names one." />
         ) : (
-          <div className={table.wrap}>
+          <div className={table.flush}>
             <table className={table.table}>
               <Head cols={['Host', 'Worst severity', 'Events', 'Incidents', 'Sources', 'First seen (UTC)', 'Last seen (UTC)']} />
               <tbody>
-                {items?.map((h) => (
+                {items.map((h) => (
                   <tr key={h.host} className={table.tr}>
                     <td className={`${table.td} ${table.mono}`}>{h.host}</td>
                     <td className={table.td}><SeverityMark level={h.worst_severity} /></td>
@@ -61,21 +63,23 @@ export function NetworkMonitoring() {
       <PageHeader title="Network Monitoring" subtitle="IP addresses seen in ingested events" />
       {error && <p role="alert" className="text-state-fail">{error}</p>}
       <Card flush>
-        {items && items.length === 0 ? (
+        {!items ? (
+          !error && <Loading />
+        ) : items.length === 0 ? (
           <EmptyState title="No IP addresses seen yet" hint="Addresses appear when an ingested event carries a source or destination IP." />
         ) : (
-          <div className={table.wrap}>
+          <div className={table.flush}>
             <table className={table.table}>
               <Head cols={['IP', 'As source', 'As destination', 'Hosts', 'Last seen (UTC)', 'Blocklist']} />
               <tbody>
-                {items?.map((i) => (
+                {items.map((i) => (
                   <tr key={i.ip} className={table.tr}>
                     <td className={`${table.td} ${table.mono}`}>{i.ip}</td>
                     <td className={`${table.td} ${table.mono}`}>{i.as_source}</td>
                     <td className={`${table.td} ${table.mono}`}>{i.as_destination}</td>
                     <td className={`${table.td} ${table.mono}`}>{i.hosts}</td>
                     <td className={`${table.td} ${table.mono} text-ink-2`}>{when(i.last_seen)}</td>
-                    <td className={table.td}>{i.blocked_dry_run ? <DryRun>blocked</DryRun> : <span className="text-ink-3">—</span>}</td>
+                    <td className={table.td}>{i.blocked_dry_run ? <span className="inline-flex items-center gap-2"><DryRun /> blocked</span> : <span className="text-ink-3">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -125,7 +129,9 @@ export function AttackGraph() {
       <PageHeader title="Attack Graph" subtitle="Unclosed incidents linked to the hosts and IPs of their events" />
       {error && <p role="alert" className="text-state-fail">{error}</p>}
       <Card title="Relationships" action={<span className="text-xs text-ink-3">A shared node is correlation, not proof.</span>}>
-        {edges && edges.length === 0 ? (
+        {!edges ? (
+          !error && <Loading />
+        ) : edges.length === 0 ? (
           <EmptyState title="Nothing to graph yet" hint="Link events to an open incident to see its hosts and IPs here." />
         ) : (
           <div className="overflow-x-auto">

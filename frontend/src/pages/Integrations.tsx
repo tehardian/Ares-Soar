@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Card, EmptyState, PageHeader, StatusDot, table } from '../ui'
+import { Badge, Card, EmptyState, Loading, PageHeader, StatusDot, table } from '../ui'
 import { INTEGRATION_LABEL, when, type Integration } from '../soc'
 import { IntelSettings } from './IntelSettings'
 
@@ -34,6 +34,7 @@ export function Integrations() {
       {user?.role === 'admin' && <IntelSettings onChanged={load} />}
       <Card title="All integrations">
         {error && <p role="alert" className="text-danger">{error}</p>}
+        {!list && !error && <Loading />}
         {list?.length === 0 && <EmptyState title="No integrations defined" />}
         {list && list.length > 0 && (
           <div className={table.wrap}>

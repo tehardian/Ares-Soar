@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useReady } from '../Layout'
-import { Badge, Card, EmptyState, Metric, PageHeader, SeverityMark, StatusDot } from '../ui'
+import { Badge, Card, EmptyState, Loading, Metric, PageHeader, SeverityMark, StatusDot } from '../ui'
 import { INTEGRATION_LABEL, SEVERITIES, dur, type Integration, type Measure, type Metrics, type Severity } from '../soc'
 
 const show = (m: Measure) => (m.value === null ? null : dur(m.value))
@@ -74,7 +74,8 @@ export function Overview() {
       </div>
 
       <Card title="Integrations" action={view('/integrations')}>
-        {error && <p className="text-danger">{error}</p>}
+        {error && <p role="alert" className="text-danger">{error}</p>}
+        {!integrations && !error && <Loading />}
         {integrations?.length === 0 && <EmptyState title="No integrations defined" />}
         {integrations && integrations.length > 0 && (
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
-import { Badge, Card, DryRun, EmptyState, PageHeader, table } from '../ui'
+import { Badge, Card, DryRun, EmptyState, Loading, PageHeader, table } from '../ui'
 import { ActionsTable, type ResponseAction } from './Response'
 
 type Playbook = { id: string; name: string; action: string; modes: string[]; description: string }
@@ -17,9 +17,11 @@ function useActions() {
 
 export function Playbooks() {
   const [items, setItems] = useState<Playbook[] | null>(null)
-  const { actions, error } = useActions()
+  const [listError, setListError] = useState('')
+  const { actions, error: runsError } = useActions()
+  const error = listError || runsError
   useEffect(() => {
-    api<{ items: Playbook[] }>('/api/response/playbooks').then((r) => setItems(r.items))
+    api<{ items: Playbook[] }>('/api/response/playbooks').then((r) => setItems(r.items)).catch((e) => setListError(e.message))
   }, [])
   const runs = (id: string, status?: string) => actions?.filter((a) => a.playbook === id && (!status || a.status === status)).length ?? 0
   return (
@@ -27,14 +29,16 @@ export function Playbooks() {
       <PageHeader title="Playbooks" subtitle="Response playbooks ARES can run. Request a run from an incident." />
       {error && <p role="alert" className="text-state-fail">{error}</p>}
       <Card flush>
-        {items && items.length === 0 ? (
+        {!items ? (
+          !listError && <Loading />
+        ) : items.length === 0 ? (
           <EmptyState title="No playbooks defined" />
         ) : (
-          <div className={table.wrap}>
+          <div className={table.flush}>
             <table className={table.table}>
               <thead><tr>{['Playbook', 'Action', 'Modes', 'Description', 'Runs', 'Verified'].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
               <tbody>
-                {items?.map((p) => (
+                {items.map((p) => (
                   <tr key={p.id} className={table.tr}>
                     <td className={table.td}>{p.name}</td>
                     <td className={`${table.td} ${table.mono}`}>{p.action}</td>
@@ -61,8 +65,10 @@ export function WorkflowExecutions() {
     <div className="space-y-4">
       <PageHeader title="Workflow Executions" subtitle="Playbook runs that executed, with their verification and rollback" />
       {error && <p role="alert" className="text-state-fail">{error}</p>}
-      <Card title={`Executed (${ran.length})`}>
-        {actions && ran.length === 0 ? (
+      <Card title={actions ? `Executed (${ran.length})` : 'Executed'}>
+        {!actions ? (
+          !error && <Loading />
+        ) : ran.length === 0 ? (
           <EmptyState title="No executions yet" hint="A run executes after its request is approved in the Response Center." />
         ) : (
           <ActionsTable items={ran} onChanged={load} showIncident />

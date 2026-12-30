@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Radar } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Button, Card, EmptyState, SeverityMark, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, SeverityMark, table } from '../ui'
 import { when, type Analysis } from '../soc'
 import { IntelTable } from './ThreatIntel'
 
@@ -35,7 +35,7 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
     }
   }
 
-  if (!a) return error ? <p role="alert" className="text-danger">{error}</p> : null
+  if (!a) return error ? <p role="alert" className="text-danger">{error}</p> : <Loading />
 
   return (
     <>

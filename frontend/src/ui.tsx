@@ -7,9 +7,9 @@ import { Check, X } from 'lucide-react'
  */
 
 const BUTTON = {
-  primary: 'bg-action text-action-ink hover:bg-action-hover',
-  outline: 'border border-line-2 bg-surface-2 text-ink-1 hover:bg-surface-3',
-  ghost: 'text-ink-2 hover:bg-surface-3 hover:text-ink-1',
+  primary: 'border-transparent bg-action text-action-ink hover:bg-action-hover',
+  outline: 'border-line-2 bg-surface-2 text-ink-1 hover:bg-surface-3',
+  ghost: 'border-transparent text-ink-2 hover:bg-surface-3 hover:text-ink-1',
 }
 
 /** One primary per view; table-row actions are outline. Simulated actions say "(dry run)" in the label. */
@@ -20,7 +20,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof BUTTON }) {
   return (
     <button
-      className={`inline-flex h-7 items-center justify-center gap-2 rounded-1 border border-transparent px-3 font-medium whitespace-nowrap transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-3.5 ${BUTTON[variant]} ${className}`}
+      className={`inline-flex h-7 items-center justify-center gap-2 rounded-1 border px-3 font-medium whitespace-nowrap transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-3.5 ${BUTTON[variant]} ${className}`}
       {...props}
     />
   )
@@ -159,19 +159,23 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: Reac
   )
 }
 
+/** Shown until the first response arrives, so a table never looks empty while it loads. */
+export function Loading() {
+  return <p role="status" className="px-4 py-8 text-center text-ink-2">Loading…</p>
+}
+
 /** Square health indicator. Never shown without a label; never animated. null = unknown or checking. */
 export function StatusDot({ ok }: { ok: boolean | null }) {
   const color = ok === null ? 'bg-ink-3' : ok ? 'bg-state-ok' : 'bg-state-fail'
   return <span className={`inline-block size-2 shrink-0 rounded-[1px] ${color}`} aria-hidden />
 }
 
-/** Page title block: optional mono breadcrumb (nav group), title, one-line purpose, optional actions. */
-export function PageHeader({ title, subtitle, group, actions }: { title: string; subtitle?: string; group?: string; actions?: ReactNode }) {
+/** Page title block (the top bar carries the breadcrumb): title, one-line purpose, optional actions. */
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex items-end justify-between gap-4 border-b border-line-1 pb-4">
       <div>
-        {group && <div className="font-mono text-[11px] leading-4 font-medium tracking-[0.06em] text-ink-2 uppercase">{group}</div>}
-        <h1 className="mt-1 text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h1>
+        <h1 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h1>
         {subtitle && <p className="mt-0.5 text-ink-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
@@ -182,6 +186,8 @@ export function PageHeader({ title, subtitle, group, actions }: { title: string;
 /** Table classes, kept as strings so pages stay plain <table> markup. Machine values: `table.mono`. */
 export const table = {
   wrap: 'overflow-x-auto rounded-2 border border-line-1',
+  /** Instead of `wrap` inside a `flush` Card, which already draws the edge. */
+  flush: 'overflow-x-auto rounded-2',
   table: 'w-full text-left text-[13px]',
   th: 'sticky top-0 h-8 whitespace-nowrap bg-surface-2 px-3 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2',
   tr: 'border-t border-line-1 hover:bg-surface-3',

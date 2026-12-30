@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { ApiError, api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, DryRun, EmptyState, PageHeader, field, table, type Tone } from '../ui'
+import { Badge, Button, Card, DryRun, EmptyState, Loading, PageHeader, field, table, type Tone } from '../ui'
 import { incNo, when } from '../soc'
 
 type Check = { name: string; passed: boolean; detail: string }
@@ -56,27 +56,28 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
       {error && <p role="alert" className="mb-2 text-danger">{error}</p>}
       <div className={table.wrap}>
         <table className={table.table}>
-          <thead><tr>{['Requested', ...(showIncident ? ['Incident'] : []), 'Action', 'Status', 'Who', 'Result', ''].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Requested', ...(showIncident ? ['Incident'] : []), 'Action', 'Status', ''].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
           <tbody>
             {items.map((a) => (
               <tr key={a.id} className={table.tr}>
-                <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(a.requested_at)}</td>
+                <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">by {a.requested_by_username}</span></td>
                 {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-action-text hover:underline">{incNo(a.incident_number)}</Link></td>}
-                <td className={table.td}><span className="font-mono text-xs">block {a.target}</span> <DryRun /></td>
-                <td className={table.td}><Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{a.status.replace('_', ' ')}</Badge></td>
-                <td className={`${table.td} text-muted`}>
-                  by {a.requested_by_username}
-                  {a.decided_by_username && <>, {a.status === 'rejected' ? 'rejected' : 'approved'} by {a.decided_by_username}</>}
-                  {a.rolled_back_by_username && <>, rolled back by {a.rolled_back_by_username}</>}
+                <td className={`${table.td} max-w-64`}>
+                  <span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">block {a.target}</span><DryRun /></span>
+                  {a.result.would_run && <p className="mt-0.5 truncate font-mono text-xs text-muted" title={a.result.would_run}>would run: {a.result.would_run}</p>}
                 </td>
-                <td className={`${table.td} max-w-xs text-xs text-muted`}>
-                  {a.result.would_run && <p className="truncate font-mono" title={a.result.would_run}>would run: {a.result.would_run}</p>}
-                  {a.verification.passed !== undefined && <p>verification {a.verification.passed ? 'passed' : 'FAILED'}</p>}
+                <td className={table.td}>
+                  <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{a.status.replace('_', ' ')}</Badge>
+                  <div className="text-xs text-muted">
+                    {a.verification.passed !== undefined && <p>verification {a.verification.passed ? 'passed' : 'FAILED'}</p>}
+                    {a.decided_by_username && <p>{a.status === 'rejected' ? 'rejected' : 'approved'} by {a.decided_by_username}</p>}
+                    {a.rolled_back_by_username && <p>rolled back by {a.rolled_back_by_username}</p>}
+                  </div>
                 </td>
                 <td className={`${table.td} whitespace-nowrap text-right`}>
                   {a.status === 'pending_approval' && user?.role === 'admin' && (
                     <>
-                      {a.requested_by !== user.id && <Button variant="primary" disabled={busy} onClick={() => act(a, 'approve')}>Approve</Button>}
+                      {a.requested_by !== user.id && <Button disabled={busy} onClick={() => act(a, 'approve')}>Approve</Button>}
                       <Button variant="ghost" disabled={busy} onClick={() => act(a, 'reject')}>Reject</Button>
                     </>
                   )}
@@ -130,6 +131,7 @@ export function IncidentResponse({ id, ips, canWrite, version, onChanged }: { id
       )}
       <div className="mb-3"><DryRun>Nothing outside ARES changes. Requires an allowlisted target and approval by a second admin; the result is verified before it counts.</DryRun></div>
       {error && <p role="alert" className="mb-2 text-danger">{error}</p>}
+      {!items && !error && <Loading />}
       {items && items.length === 0 && <EmptyState title="No response actions" />}
       {items && items.length > 0 && <ActionsTable items={items} onChanged={onChanged} />}
     </Card>
@@ -167,14 +169,16 @@ export function ResponseCenter() {
     <div className="space-y-4">
       <PageHeader title="Response Center" subtitle="Policy-checked, approved and verified response actions (dry run)" />
       {error && <p role="alert" className="text-danger">{error}</p>}
-      <Card title={`Awaiting approval (${pending.length})`}>
-        {actions && pending.length === 0 ? <EmptyState title="Nothing awaiting approval" /> : <ActionsTable items={pending} onChanged={load} showIncident />}
+      <Card title={actions ? `Awaiting approval (${pending.length})` : 'Awaiting approval'}>
+        {!actions ? !error && <Loading /> : pending.length === 0 ? <EmptyState title="Nothing awaiting approval" /> : <ActionsTable items={pending} onChanged={load} showIncident />}
       </Card>
       <Card title="All actions">
-        {actions && actions.length === 0 ? (
+        {!actions ? (
+          !error && <Loading />
+        ) : actions.length === 0 ? (
           <EmptyState title="No response actions yet" hint="Request one from an incident's Response card." />
         ) : (
-          <ActionsTable items={actions ?? []} onChanged={load} showIncident />
+          <ActionsTable items={actions} onChanged={load} showIncident />
         )}
       </Card>
       <Card title="Target allowlist">
@@ -192,6 +196,7 @@ export function ResponseCenter() {
             <Button variant="primary" type="submit">Add</Button>
           </form>
         )}
+        {!allow && !error && <Loading />}
         {allow && allow.length === 0 && <EmptyState title="Allowlist is empty" hint="Every response request is denied until an admin adds a range." />}
         {allow && allow.length > 0 && (
           <div className={table.wrap}>

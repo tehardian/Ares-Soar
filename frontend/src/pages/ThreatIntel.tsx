@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, PageHeader, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, PageHeader, field, table } from '../ui'
 import { INTEGRATION_LABEL, VERDICT_TONE, when, type IntelResult } from '../soc'
 
 const STATUS_TEXT: Record<string, string> = { rate_limited: 'rate limited', not_configured: 'not configured', disabled: 'disabled', error: 'error' }
@@ -58,6 +58,7 @@ export function ThreatIntel() {
   const [result, setResult] = useState<{ ip: string; results: IntelResult[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [rows, setRows] = useState<HistoryRow[]>([])
   const [next, setNext] = useState<number | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -67,8 +68,9 @@ export function ThreatIntel() {
       const p = await api<{ items: HistoryRow[]; next_before: number | null }>(`/api/intel/enrichments?limit=50${before ? `&before=${before}` : ''}`)
       setRows((r) => (before ? [...r, ...p.items] : p.items))
       setNext(p.next_before)
+      setLoadError('')
     } catch (e) {
-      setError((e as Error).message)
+      setLoadError((e as Error).message)
     } finally {
       setLoaded(true)
     }
@@ -106,7 +108,9 @@ export function ThreatIntel() {
         </Card>
       )}
       <Card title="Lookup history">
-        {loaded && rows.length === 0 && <EmptyState title="No lookups yet" hint="Look up an IP here or enrich an incident." />}
+        {loadError && <p role="alert" className="text-danger">{loadError}</p>}
+        {!loaded && <Loading />}
+        {loaded && !loadError && rows.length === 0 && <EmptyState title="No lookups yet" hint="Look up an IP here or enrich an incident." />}
         {rows.length > 0 && (
           <div className={table.wrap}>
             <table className={table.table}>

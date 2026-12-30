@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { FlaskConical, KeyRound, Pencil, Power } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Button, Card, field, type Tone } from '../ui'
+import { Badge, Button, Card, Loading, field, type Tone } from '../ui'
 import { INTEGRATION_LABEL, when, type IntelResult } from '../soc'
 
 type Setting = {
@@ -106,7 +106,7 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" type="submit" disabled={busy}>Save</Button>
             {s.key_source === 'ares' || s.key_source === 'unreadable' ? (
-              <Button type="button" variant="ghost" disabled={busy} onClick={() => run(() => put({ clear_key: true }))}>Remove stored key</Button>
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => window.confirm(`Remove the stored ${INTEGRATION_LABEL[s.name] ?? s.name} key? It cannot be recovered; ARES falls back to the key in .env, if any.`) && run(() => put({ clear_key: true }))}>Remove stored key</Button>
             ) : null}
             <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
           </div>
@@ -129,7 +129,7 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
           <FlaskConical className="size-4" aria-hidden /> Test
         </Button>
         <Button
-          variant={s.enabled ? 'outline' : 'primary'} disabled={busy} aria-pressed={s.enabled}
+          disabled={busy} aria-pressed={s.enabled}
           onClick={() => run(() => put({ enabled: !s.enabled }))}
           title={s.enabled ? 'Turn off: ARES stops calling this provider' : 'Turn on'}
         >
@@ -160,6 +160,7 @@ export function IntelSettings({ onChanged }: { onChanged: () => void }) {
         </p>
       )}
       {error && <p role="alert" className="text-danger">{error}</p>}
+      {!data && !error && <Loading />}
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         {data?.items.map((s) => (
           <ProviderCard key={s.name} s={s} encryptionReady={data.encryption_ready} onChanged={() => { load(); onChanged() }} />

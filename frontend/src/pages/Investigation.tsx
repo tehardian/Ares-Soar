@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { Badge, Card, EmptyState, PageHeader, field, label, table } from '../ui'
+import { Badge, Card, EmptyState, Loading, PageHeader, field, label, table } from '../ui'
 import { incNo, when } from '../soc'
 import type { Evidence } from './Evidence'
 
@@ -17,6 +17,7 @@ export function AiAnalyst() {
     <div className="space-y-4">
       <PageHeader title="AI Security Analyst" subtitle="Incident summaries written by Claude. Assistance, not evidence." />
       {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {!data && !error && <Loading />}
       {data && !data.configured && (
         <Card><EmptyState title="AI analyst not configured" hint="Set ANTHROPIC_API_KEY in .env and restart the backend. Summaries send incident data to Anthropic." /></Card>
       )}

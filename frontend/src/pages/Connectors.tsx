@@ -43,7 +43,7 @@ export function IncidentConnectors({ id, ips, canWrite, onChanged }: { id: strin
           {busy === 'shuffle' ? 'Sending…' : 'Send to Shuffle'}
         </Button>
         <span className="mx-1 h-5 w-px bg-line-1" aria-hidden />
-        <select className={`${field} w-48 font-mono`} value={ip} onChange={(e) => setIp(e.target.value)} disabled={ips.length === 0} aria-label="IP for Cortex">
+        <select className={`${field} w-48! font-mono`} value={ip} onChange={(e) => setIp(e.target.value)} disabled={ips.length === 0} aria-label="IP for Cortex">
           {ips.length === 0 && <option value="">no IPs on this incident</option>}
           {ips.map((i) => <option key={i}>{i}</option>)}
         </select>
