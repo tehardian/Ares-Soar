@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::app::AppState;
 use crate::auth::AuthUser;
 use crate::client_ip::ClientIp;
+use crate::connector_settings::connector;
 use crate::error::AppError;
 use crate::events::db_err;
 use crate::incidents::{log, timeline};
@@ -51,7 +52,7 @@ async fn incident(st: &AppState, id: Uuid) -> Result<Inc, AppError> {
 
 /// Sends a request and returns its JSON body. Errors are rebuilt from status codes only:
 /// reqwest's messages can echo URLs, and a Shuffle webhook URL is a credential.
-async fn call(service: &str, req: reqwest::RequestBuilder) -> Result<Value, AppError> {
+pub(crate) async fn call(service: &str, req: reqwest::RequestBuilder) -> Result<Value, AppError> {
     let res = req.send().await.map_err(|e| {
         AppError::BadGateway(if e.is_timeout() {
             format!("{service}: timeout")
@@ -63,6 +64,9 @@ async fn call(service: &str, req: reqwest::RequestBuilder) -> Result<Value, AppE
         401 | 403 => Err(AppError::BadGateway(format!(
             "{service}: HTTP {}, check the API key",
             res.status().as_u16()
+        ))),
+        404 => Err(AppError::BadGateway(format!(
+            "{service}: HTTP 404, check the settings"
         ))),
         s if !(200..300).contains(&s) => Err(AppError::BadGateway(format!("{service}: HTTP {s}"))),
         _ => Ok(res.json::<Value>().await.unwrap_or(Value::Null)),
@@ -100,9 +104,7 @@ async fn thehive(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
     caller.require(WRITERS)?;
-    let ep = st.config.thehive.as_ref().ok_or(AppError::Unavailable(
-        "TheHive not configured: set THEHIVE_BASE_URL and THEHIVE_API_KEY",
-    ))?;
+    let ep = connector(&st, "thehive").await?;
     let inc = incident(&st, id).await?;
     // shortcut: two simultaneous exports can both pass this check; add a lock if that ever matters.
     let done: bool = sqlx::query_scalar(
@@ -129,10 +131,10 @@ async fn thehive(
     });
     let req = st
         .http
-        .post(format!("{}/api/v1/case", ep.base_url))
+        .post(format!("{}/api/v1/case", ep.url.expose()))
         .bearer_auth(ep.key.expose())
         .json(&case);
-    let out = call("TheHive", req).await?;
+    let out = ep.call(&st, "TheHive", req).await?;
     let data =
         json!({ "connector": "thehive", "case_id": out["_id"], "case_number": out["number"] });
     let body = format!("exported to TheHive as case #{}", out["number"]);
@@ -153,9 +155,8 @@ async fn cortex(
     Json(r): Json<CortexReq>,
 ) -> Result<Json<Value>, AppError> {
     caller.require(WRITERS)?;
-    let (ep, analyzer) = st.config.cortex.as_ref().ok_or(AppError::Unavailable(
-        "Cortex not configured: set CORTEX_BASE_URL, CORTEX_API_KEY and CORTEX_ANALYZER_ID",
-    ))?;
+    let ep = connector(&st, "cortex").await?;
+    let analyzer = &ep.analyzer;
     let target: IpAddr =
         r.ip.trim()
             .parse()
@@ -178,10 +179,10 @@ async fn cortex(
     }
     let run = st
         .http
-        .post(format!("{}/api/analyzer/{analyzer}/run", ep.base_url))
+        .post(format!("{}/api/analyzer/{analyzer}/run", ep.url.expose()))
         .bearer_auth(ep.key.expose())
         .json(&json!({ "data": target.to_string(), "dataType": "ip", "tlp": 2 }));
-    let job = call("Cortex", run).await?;
+    let job = ep.call(&st, "Cortex", run).await?;
     let job_id = job["id"]
         .as_str()
         .ok_or_else(|| AppError::BadGateway("Cortex: no job id in response".into()))?
@@ -189,10 +190,10 @@ async fn cortex(
     // shortcut: waits at most 8 s inside the request; a slower analyzer is recorded as still running.
     let wait = st
         .http
-        .get(format!("{}/api/job/{job_id}/waitreport", ep.base_url))
+        .get(format!("{}/api/job/{job_id}/waitreport", ep.url.expose()))
         .query(&[("atMost", "8second")])
         .bearer_auth(ep.key.expose());
-    let rep = call("Cortex", wait).await?;
+    let rep = ep.call(&st, "Cortex", wait).await?;
     let status = rep["status"].as_str().unwrap_or("Unknown").to_string();
     let taxonomies = rep["report"]["summary"]["taxonomies"].clone();
     let levels: Vec<String> = taxonomies
@@ -230,13 +231,7 @@ async fn shuffle(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
     caller.require(WRITERS)?;
-    let url = st
-        .config
-        .shuffle_webhook_url
-        .as_ref()
-        .ok_or(AppError::Unavailable(
-            "Shuffle not configured: set SHUFFLE_WEBHOOK_URL",
-        ))?;
+    let hook = connector(&st, "shuffle").await?;
     let inc = incident(&st, id).await?;
     let payload = json!({
         "source": "ares",
@@ -244,7 +239,13 @@ async fn shuffle(
                       "status": inc.status, "description": inc.description },
         "sent_by": caller.username,
     });
-    let out = call("Shuffle", st.http.post(url.expose()).json(&payload)).await?;
+    let out = hook
+        .call(
+            &st,
+            "Shuffle",
+            st.http.post(hook.url.expose()).json(&payload),
+        )
+        .await?;
     let data = json!({ "connector": "shuffle", "execution_id": out["execution_id"] });
     let body = match out["execution_id"].as_str() {
         Some(x) => format!("sent to Shuffle workflow (execution {x})"),

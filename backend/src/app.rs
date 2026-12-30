@@ -65,6 +65,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::response::router())
         .merge(crate::settings::router())
         .merge(crate::llm_profiles::router())
+        .merge(crate::connector_settings::router())
         .merge(crate::metrics::router())
         .merge(crate::inventory::router())
         .merge(crate::connectors::router())

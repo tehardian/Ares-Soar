@@ -3,6 +3,9 @@
 Wazuh pushes each alert at or above a chosen rule level to ARES. ARES stores it as an event with `source = wazuh` and shows it in Live Monitoring. Nothing in this flow blocks, isolates or changes any host.
 
 ## 1. Token on the ARES side
+**In the UI:** an admin opens Integrations → Wazuh → **Create token**. ARES shows the finished `ossec.conf` block once and keeps only a hash of the token. No restart is needed. A new token replaces the old one at once.
+
+**Or in `.env`** (used only while no token was created in the UI):
 ```
 openssl rand -hex 32
 ```
@@ -19,7 +22,7 @@ Add this block inside `<ossec_config>` in `/var/ossec/etc/ossec.conf`:
 <integration>
   <name>custom-ares</name>
   <hook_url>http://127.0.0.1:18080/api/integrations/wazuh/alerts</hook_url>
-  <api_key>PASTE_WAZUH_WEBHOOK_TOKEN</api_key>
+  <api_key>PASTE_THE_TOKEN</api_key>
   <level>7</level>
   <alert_format>json</alert_format>
 </integration>
@@ -44,11 +47,11 @@ systemctl restart wazuh-manager   # or: /var/ossec/bin/wazuh-control restart
 - **Real alert.** On a monitored lab host, fail an SSH login several times against **your own** machine. The alert appears in Live Monitoring within seconds.
 - **Failures.** Read `/var/ossec/logs/integrations.log`:
   - `HTTP 401`: the token is wrong.
-  - `HTTP 503`: ARES has no token configured.
+  - `HTTP 503`: ARES has no token configured, or Wazuh is switched off on the Integrations page.
   - `unreachable`: the backend is down or the URL is wrong.
 
 ## Field mapping
 See `docs/superpowers/specs/2026-12-07-phase3-wazuh-design.md`. The full alert is kept in the event's `raw` field.
 
 ## Rollback
-Remove the `<integration>` block and restart the manager. Unset `WAZUH_WEBHOOK_TOKEN` in ARES. Stored events stay, because they are append-only.
+Remove the `<integration>` block and restart the manager. Switch Wazuh off on the Integrations page, or remove the token there and in `.env`. Stored events stay, because they are append-only.

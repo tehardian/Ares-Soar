@@ -95,18 +95,20 @@ async fn integrations(
         crate::llm_profiles::active(&st).await?,
         crate::llm_profiles::Active::Ready(_)
     );
+    // So do Wazuh, TheHive, Cortex and Shuffle.
+    let connectors = crate::connector_settings::statuses(&st).await?;
     let list: Vec<Value> = st
         .config
         .integrations
         .iter()
         .map(|i| {
+            let connector = connectors.iter().find(|(n, _)| *n == i.name);
             let status = match cti.iter().find(|p| p.name == i.name) {
                 Some(p) if !p.enabled => "disabled",
                 Some(p) if p.key.is_some() => "configured",
                 Some(_) => "not_configured",
+                None if connector.is_some() => connector.map_or("", |(_, s)| s),
                 None if i.name == "anthropic" && ai => "configured",
-                None if i.name == "anthropic" => "not_configured",
-                None if i.configured => "configured",
                 None => "not_configured",
             };
             let at = last.iter().find(|(s, _)| s == i.name).map(|(_, t)| t);

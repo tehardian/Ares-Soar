@@ -291,6 +291,21 @@ pub fn intel_mock() -> std::net::SocketAddr {
     async fn shuffle_hook() -> axum::response::Response {
         axum::Json(json!({"success": true, "execution_id": "ex-1"})).into_response()
     }
+    async fn hive_me(h: HeaderMap) -> axum::response::Response {
+        if !bearer(&h, "k-hive") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        axum::Json(json!({"_id": "~1", "login": "ares@lab"})).into_response()
+    }
+    async fn cortex_analyzer(h: HeaderMap, Path(an): Path<String>) -> axum::response::Response {
+        if !bearer(&h, "k-cortex") {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        if an != "an-1" {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        axum::Json(json!({"id": an, "name": "Mock_1_0"})).into_response()
+    }
     *ADDR.get_or_init(|| {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         l.set_nonblocking(true).unwrap();
@@ -304,6 +319,11 @@ pub fn intel_mock() -> std::net::SocketAddr {
                     .route(
                         "/otx/api/v1/indicators/IPv4/{ip}/general",
                         axum::routing::get(otx),
+                    )
+                    .route("/hive/api/v1/user/current", axum::routing::get(hive_me))
+                    .route(
+                        "/cortex/api/analyzer/{an}",
+                        axum::routing::get(cortex_analyzer),
                     )
                     .route("/hive/api/v1/case", axum::routing::post(hive))
                     .route(

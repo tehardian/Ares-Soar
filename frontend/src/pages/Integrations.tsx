@@ -4,18 +4,19 @@ import { tr, trState } from '../i18n'
 import { useAuth } from '../auth'
 import { Badge, Card, EmptyState, Heads, Loading, PageHeader, StatusDot, table, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, when, type Integration } from '../soc'
+import { ConnectorSettings } from './ConnectorSettings'
 import { IntelSettings } from './IntelSettings'
 
 const CTI = { does: tr('Enriches public IPs on incidents and lookups.'), setup: tr('An admin adds the API key on the card above, or in .env.') }
 // What each integration does in ARES today, and how to switch it on.
 const ROLE: Record<string, { does: string; setup: string }> = {
-  wazuh: { does: tr('Pushes alerts into ARES as events.'), setup: tr('Set WAZUH_WEBHOOK_TOKEN, then follow docs/runbooks/wazuh.md') },
+  wazuh: { does: tr('Pushes alerts into ARES as events.'), setup: tr('An admin creates a token on the card above, then follows docs/runbooks/wazuh.md') },
   virustotal: CTI,
   otx: CTI,
   abuseipdb: CTI,
-  thehive: { does: tr('Exports an incident as a TheHive case, from the incident page.'), setup: tr('Set THEHIVE_BASE_URL and THEHIVE_API_KEY in .env') },
-  cortex: { does: tr("Runs the configured analyzer on an incident's IP, from the incident page."), setup: tr('Set CORTEX_BASE_URL, CORTEX_API_KEY and CORTEX_ANALYZER_ID in .env') },
-  shuffle: { does: tr('Sends incident context to a Shuffle workflow webhook. It never runs containment.'), setup: tr('Set SHUFFLE_WEBHOOK_URL in .env') },
+  thehive: { does: tr('Exports an incident as a TheHive case, from the incident page.'), setup: tr('An admin sets it up on the card above, or in .env.') },
+  cortex: { does: tr("Runs the configured analyzer on an incident's IP, from the incident page."), setup: tr('An admin sets it up on the card above, or in .env.') },
+  shuffle: { does: tr('Sends incident context to a Shuffle workflow webhook. It never runs containment.'), setup: tr('An admin sets it up on the card above, or in .env.') },
   anthropic: { does: tr('Writes AI incident summaries on request (assistance, not evidence).'), setup: tr('An admin adds a model profile on the AI Security Analyst page.') },
 }
 
@@ -32,7 +33,7 @@ export function Integrations() {
   return (
     <div className="space-y-4">
       <PageHeader title={tr('Integrations')} subtitle={tr('Connection settings, status and last delivery per integration')} />
-      {user?.role === 'admin' && <IntelSettings onChanged={load} />}
+      {user?.role === 'admin' && <><ConnectorSettings onChanged={load} /><IntelSettings onChanged={load} /></>}
       <Card title={tr('All integrations')}>
         {error && <ErrorNote>{error}</ErrorNote>}
         {!list && !error && <Loading />}

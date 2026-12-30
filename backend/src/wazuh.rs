@@ -9,6 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::app::AppState;
+use crate::connector_settings;
 use crate::error::AppError;
 use crate::events::{self, EventOut, NewEvent};
 
@@ -17,13 +18,13 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Compares digests so the comparison time doesn't depend on how much of the token matched.
-fn token_ok(headers: &HeaderMap, expected: &str) -> bool {
+fn token_ok(headers: &HeaderMap, expected: &[u8; 32]) -> bool {
     let given = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or("");
-    Sha256::digest(given.as_bytes()) == Sha256::digest(expected.as_bytes())
+    Sha256::digest(given.as_bytes()).as_slice() == expected
 }
 
 async fn receive(
@@ -31,10 +32,10 @@ async fn receive(
     headers: HeaderMap,
     Json(alert): Json<Value>,
 ) -> Result<(StatusCode, Json<EventOut>), AppError> {
-    let Some(token) = &st.config.wazuh_webhook_token else {
+    let Some(expected) = connector_settings::wazuh_token_hash(&st).await? else {
         return Err(AppError::Unavailable("wazuh integration not configured"));
     };
-    if !token_ok(&headers, token.expose()) {
+    if !token_ok(&headers, &expected) {
         tracing::warn!("wazuh alert rejected: bad or missing token");
         return Err(AppError::Unauthorized);
     }
