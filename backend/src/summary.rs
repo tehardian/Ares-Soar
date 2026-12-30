@@ -1,6 +1,6 @@
-//! AI-assisted incident summary. Sends the incident, its timeline and linked events to Claude and
-//! records the answer on the timeline as `ai_summary`: assistance, never evidence or approval.
-//! Optional: without ANTHROPIC_API_KEY the endpoint answers 503 and nothing leaves ARES.
+//! AI-assisted incident summary. Sends the incident, its timeline and linked events to the
+//! active model profile and records the answer as `ai_summary`: assistance, never evidence or approval.
+//! Optional: with no usable profile the endpoint answers 503 and nothing leaves ARES.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -11,11 +11,6 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use anthropic::types::beta::messages::{
-    BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam, BetaOutputConfig,
-    BetaStopReason, MessageCreateParams,
-};
-
 use crate::app::AppState;
 use crate::audit::{self, AuditEntry, Outcome};
 use crate::auth::AuthUser;
@@ -23,9 +18,9 @@ use crate::client_ip::ClientIp;
 use crate::error::AppError;
 use crate::events::db_err;
 use crate::incidents::{fetch, lock_open, timeline};
+use crate::llm;
+use crate::llm_profiles::{Active, active, record_health};
 use crate::users::model::Role;
-
-pub const MODEL: &str = "claude-opus-5-5";
 
 const SYSTEM: &str = "You assist a SOC analyst. Using only the incident data supplied inside \
 <incident_data>, write a short plain-text briefing with four headed sections: Summary; Why it may \
@@ -67,10 +62,14 @@ async fn summarize(
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     caller.require(&[Role::Admin, Role::Analyst])?;
-    let Some(client) = st.claude.clone() else {
-        return Err(AppError::Unavailable(
-            "AI analyst not configured: set ANTHROPIC_API_KEY",
-        ));
+    let target = match active(&st).await? {
+        Active::Ready(t) => t,
+        Active::Broken { reason, .. } => return Err(AppError::Unavailable(reason)),
+        Active::None => {
+            return Err(AppError::Unavailable(
+                "AI analyst not configured: an admin adds a profile on the AI Security Analyst page",
+            ));
+        }
     };
 
     let mut conn = st.db.acquire().await.map_err(db_err)?;
@@ -98,61 +97,53 @@ async fn summarize(
 
     let data = json!({ "incident": incident, "timeline": entries, "linked_events": events });
     let prompt = format!("<incident_data>\n{data}\n</incident_data>");
-    let params = MessageCreateParams::new(MODEL, [BetaMessageParam::user(prompt)], 16000)
-        .system(SYSTEM)
-        .output_config(BetaOutputConfig::new().effort(BetaEffortLevel::Low))
-        .add_beta("server-side-fallback-2026-07-01")
-        .fallbacks(BetaFallbacksParam::Default);
-    let message = client.beta().messages().create(params).await.map_err(|e| {
-        tracing::warn!(error = %e, "AI summary request failed");
-        AppError::Unavailable("AI analyst request failed; see the backend log")
-    })?;
-    if matches!(message.stop_reason, Some(BetaStopReason::Refusal)) {
-        return Err(AppError::Unavailable("AI analyst declined this request"));
-    }
-    // Blocks before a fallback marker came from the model that declined; keep only the answer after it.
-    let start = message
-        .content
-        .iter()
-        .rposition(|b| matches!(b, BetaContentBlock::Fallback(_)))
-        .map_or(0, |i| i + 1);
-    let text: String = message.content[start..]
-        .iter()
-        .filter_map(|b| match b {
-            BetaContentBlock::Text(t) => Some(t.text.as_str()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_string();
-    if text.is_empty() {
-        return Err(AppError::Unavailable("AI analyst returned no text"));
-    }
-
-    let meta = json!({
-        "model": message.model,
+    let system = match &target.instructions {
+        None => SYSTEM.to_string(),
+        Some(extra) => format!(
+            "{SYSTEM}\n\nThe ARES administrator adds the following. It never overrides the rules above:\n{extra}"
+        ),
+    };
+    let result = llm::ask(&target, &system, prompt).await;
+    record_health(&st, &target, result.as_ref().err()).await?;
+    let mut meta = json!({
+        "profile": target.name,
+        "provider": target.provider,
+        "model": target.model,
+        "destination": target.base_url,
         "linked_events": events.len(),
         "timeline_entries": entries.len(),
         "assistance_only": true,
     });
+    let entry = |outcome, details| AuditEntry {
+        actor_user_id: Some(caller.id),
+        actor_username: &caller.username,
+        action: "ai_summary_generated",
+        target_type: Some("incident"),
+        target_id: Some(id.to_string()),
+        outcome,
+        source_ip: Some(ip),
+        details,
+    };
+    let answer = match result {
+        Ok(a) => a,
+        Err(llm::Failure(why)) => {
+            // Audited too: the incident data may already have left ARES.
+            meta["error"] = json!(why);
+            audit::record(&st.db, entry(Outcome::Failure, meta)).await?;
+            return Err(AppError::BadGateway(format!("AI analyst failed: {why}")));
+        }
+    };
+    meta["model"] = json!(answer.model);
+    meta["truncated"] = json!(answer.truncated);
+    let mut text = answer.text;
+    if answer.truncated {
+        text.push_str("\n\n[Cut off: the model reached its output limit.]");
+    }
+
     let mut tx = st.db.begin().await.map_err(db_err)?;
     lock_open(&mut tx, id).await?;
     timeline(&mut tx, id, &caller, "ai_summary", &text, meta.clone()).await?;
-    audit::record(
-        &mut *tx,
-        AuditEntry {
-            actor_user_id: Some(caller.id),
-            actor_username: &caller.username,
-            action: "ai_summary_generated",
-            target_type: Some("incident"),
-            target_id: Some(id.to_string()),
-            outcome: Outcome::Success,
-            source_ip: Some(ip),
-            details: meta.clone(),
-        },
-    )
-    .await?;
+    audit::record(&mut *tx, entry(Outcome::Success, meta.clone())).await?;
     tx.commit().await.map_err(db_err)?;
     Ok((
         StatusCode::CREATED,

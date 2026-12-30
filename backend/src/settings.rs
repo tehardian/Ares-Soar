@@ -40,8 +40,8 @@ fn cipher(key: &Secret) -> Option<Aes256Gcm> {
     Aes256Gcm::new_from_slice(&raw).ok()
 }
 
-/// 12-byte random nonce || ciphertext; `aad` binds the blob to its provider.
-fn encrypt(key: &Secret, aad: &str, plain: &str) -> Result<Vec<u8>, AppError> {
+/// 12-byte random nonce || ciphertext; `aad` binds the blob to its owner row.
+pub(crate) fn encrypt(key: &Secret, aad: &str, plain: &str) -> Result<Vec<u8>, AppError> {
     let c = cipher(key).ok_or_else(|| AppError::Internal(anyhow::anyhow!("bad ENCRYPTION_KEY")))?;
     let mut n = [0u8; 12];
     rand::thread_rng().fill_bytes(&mut n);
@@ -61,7 +61,7 @@ fn encrypt(key: &Secret, aad: &str, plain: &str) -> Result<Vec<u8>, AppError> {
 }
 
 /// None when the blob is malformed or was sealed with another key or for another provider.
-fn decrypt(key: &Secret, aad: &str, blob: &[u8]) -> Option<String> {
+pub(crate) fn decrypt(key: &Secret, aad: &str, blob: &[u8]) -> Option<String> {
     let (n, ct) = blob.split_at_checked(12)?;
     let nonce = Nonce::from(<[u8; 12]>::try_from(n).ok()?);
     let plain = cipher(key)?
@@ -77,7 +77,7 @@ fn decrypt(key: &Secret, aad: &str, blob: &[u8]) -> Option<String> {
 }
 
 /// Last four characters, only for keys long enough that four don't give them away.
-fn last4(k: &str) -> Option<String> {
+pub(crate) fn last4(k: &str) -> Option<String> {
     let c: Vec<char> = k.chars().collect();
     (c.len() >= 12).then(|| c[c.len() - 4..].iter().collect())
 }
@@ -224,10 +224,10 @@ struct Update {
     base_url: Option<Option<String>>,
 }
 
-fn check_url(u: &str) -> Result<String, AppError> {
+pub(crate) fn check_url(u: &str) -> Result<String, AppError> {
     let bad = || {
         AppError::BadRequest(
-            "base_url must be an http(s) URL without query or fragment, at most 200 characters"
+            "base_url must be an http(s) URL without credentials, query or fragment, at most 200 characters"
                 .into(),
         )
     };
@@ -235,6 +235,8 @@ fn check_url(u: &str) -> Result<String, AppError> {
     let parsed = reqwest::Url::parse(u).map_err(|_| bad())?;
     if !matches!(parsed.scheme(), "http" | "https")
         || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
         || parsed.query().is_some()
         || parsed.fragment().is_some()
         || u.len() > 200
@@ -411,7 +413,13 @@ mod tests {
             check_url("https://x.example/").unwrap(),
             "https://x.example"
         );
-        for bad in ["ftp://x", "https://x/?a=1", "https://x/#f", "nope"] {
+        for bad in [
+            "ftp://x",
+            "https://u:p@x",
+            "https://x/?a=1",
+            "https://x/#f",
+            "nope",
+        ] {
             assert!(check_url(bad).is_err(), "{bad}");
         }
     }

@@ -22,8 +22,6 @@ pub struct AppState {
     pub redis: redis::aio::ConnectionManager,
     /// Outbound HTTP for integrations; 10 s cap per call.
     pub http: reqwest::Client,
-    /// Claude client for AI summaries; None when ANTHROPIC_API_KEY is not set.
-    pub claude: Option<anthropic::Client>,
 }
 
 impl AppState {
@@ -43,18 +41,11 @@ impl AppState {
             .timeout(Duration::from_secs(10))
             .user_agent("ares-soar")
             .build()?;
-        let claude = config
-            .anthropic_api_key
-            .as_ref()
-            .map(|k| anthropic::Client::new(k.expose()))
-            .transpose()
-            .map_err(|e| anyhow::anyhow!("ANTHROPIC_API_KEY: {e}"))?;
         Ok(AppState {
             config,
             db,
             redis,
             http,
-            claude,
         })
     }
 }
@@ -73,6 +64,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::analysis::router())
         .merge(crate::response::router())
         .merge(crate::settings::router())
+        .merge(crate::llm_profiles::router())
         .merge(crate::metrics::router())
         .merge(crate::inventory::router())
         .merge(crate::connectors::router())
@@ -85,13 +77,14 @@ pub fn router(state: AppState) -> Router {
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(15),
         ))
-        // A model call can take longer than 15 s.
+        // A model call can take longer than 15 s; llm::CALL_TIMEOUT ends it before this does.
         .merge(
             crate::summary::router()
+                .merge(crate::llm_profiles::test_router())
                 .layer(RequestBodyLimitLayer::new(64 * 1024))
                 .layer(TimeoutLayer::with_status_code(
                     StatusCode::REQUEST_TIMEOUT,
-                    Duration::from_secs(90),
+                    Duration::from_secs(180),
                 )),
         )
         .layer(TraceLayer::new_for_http())

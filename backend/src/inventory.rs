@@ -112,18 +112,28 @@ struct Summary {
     incident_id: Uuid,
     number: i64,
     title: String,
+    /// The model that wrote it.
+    model: Option<String>,
 }
 
 async fn summaries(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
     let items = sqlx::query_as::<_, Summary>(
-        "SELECT t.at, t.actor_username, t.body, i.id AS incident_id, i.number::bigint AS number, i.title
+        "SELECT t.at, t.actor_username, t.body, i.id AS incident_id, i.number::bigint AS number, i.title,
+                t.data->>'model' AS model
          FROM incident_timeline t JOIN incidents i ON i.id = t.incident_id
          WHERE t.kind = 'ai_summary' ORDER BY t.id DESC LIMIT 50",
     )
     .fetch_all(&st.db)
     .await
     .map_err(db_err)?;
-    Ok(Json(
-        json!({ "configured": st.claude.is_some(), "model": crate::summary::MODEL, "items": items }),
-    ))
+    use crate::llm_profiles::{Active, active};
+    // Every role sees where a summary would send incident data.
+    Ok(Json(match active(&st).await? {
+        Active::Ready(t) => json!({ "configured": true, "profile": t.name, "provider": t.provider,
+            "model": t.model, "destination": t.base_url, "problem": null, "items": items }),
+        Active::Broken { name, reason } => {
+            json!({ "configured": false, "profile": name, "problem": reason, "items": items })
+        }
+        Active::None => json!({ "configured": false, "problem": null, "items": items }),
+    }))
 }

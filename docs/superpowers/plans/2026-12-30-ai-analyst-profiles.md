@@ -34,16 +34,16 @@
 - `GET|POST /api/settings/llm`, `PUT|DELETE /api/settings/llm/{id}`, `PUT /api/settings/llm/active` with `{ "id": uuid | null }`, `POST /api/settings/llm/{id}/test`
 - `GET /api/summaries` adds `profile`, `provider`, `destination`, `problem`, and `model` per item.
 
-- [ ] Write `backend/tests/llm.rs` against a mock provider: access control, encryption, one active profile, both request formats, locked prompt plus extra instructions, health, audit, and each Review Focus line.
-- [ ] Run `cargo test --test llm`; expect failures (routes missing).
-- [ ] Implement, then run fmt, clippy and the full test suite; expect all to pass.
-- [ ] Commit.
+- [x] Write `backend/tests/llm.rs` against a mock provider: access control, encryption, one active profile, both request formats, locked prompt plus extra instructions, health, audit, and each Review Focus line.
+- [x] Run `cargo test --test llm`; expect failures (routes missing).
+- [x] Implement, then run fmt, clippy and the full test suite; expect all to pass.
+- [x] Commit.
 
 ### Task 2: Profile cards on the AI Security Analyst page
 
 **Files:** Create `frontend/src/pages/LlmSettings.tsx`. Modify `Investigation.tsx`, `Integrations.tsx`, `soc.ts`, `README.md`, `.env.example`.
 
-- [ ] Build the cards (star, provider, health, model, destination, key …last4; Set active, Edit, Test, Delete, Add profile) for admins, and the destination line for every role.
-- [ ] Run `tsc --noEmit` and `vite build`; expect exit code 0.
-- [ ] Check the page in a browser at 1440 and 390 px: list, empty, add, edit, delete confirm.
-- [ ] Commit.
+- [x] Build the cards (star, provider, health, model, destination, key …last4; Set active, Edit, Test, Delete, Add profile) for admins, and the destination line for every role.
+- [x] Run `tsc --noEmit` and `vite build`; expect exit code 0.
+- [x] Check the page in a browser at 1440 and 390 px: list, empty, add, edit, delete confirm.
+- [x] Commit.

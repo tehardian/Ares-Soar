@@ -14,6 +14,8 @@ pub mod evidence;
 pub mod incidents;
 pub mod intel;
 pub mod inventory;
+pub mod llm;
+pub mod llm_profiles;
 pub mod metrics;
 pub mod response;
 pub mod settings;

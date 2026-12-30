@@ -91,6 +91,10 @@ async fn integrations(
             .map_err(|e| AppError::Internal(e.into()))?;
     // CTI providers follow the settings edited in ARES, not just .env.
     let cti = crate::settings::providers(&st).await?;
+    let ai = matches!(
+        crate::llm_profiles::active(&st).await?,
+        crate::llm_profiles::Active::Ready(_)
+    );
     let list: Vec<Value> = st
         .config
         .integrations
@@ -100,6 +104,8 @@ async fn integrations(
                 Some(p) if !p.enabled => "disabled",
                 Some(p) if p.key.is_some() => "configured",
                 Some(_) => "not_configured",
+                None if i.name == "anthropic" && ai => "configured",
+                None if i.name == "anthropic" => "not_configured",
                 None if i.configured => "configured",
                 None => "not_configured",
             };
