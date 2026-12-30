@@ -90,7 +90,7 @@ export type Integration = { name: string; status: 'configured' | 'not_configured
 
 export const INTEGRATION_LABEL: Record<string, string> = {
   wazuh: 'Wazuh', shuffle: 'Shuffle', thehive: 'TheHive', cortex: 'Cortex',
-  virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB', anthropic: 'Claude (AI analyst)',
+  virustotal: 'VirusTotal', otx: 'AlienVault OTX', abuseipdb: 'AbuseIPDB', anthropic: 'AI analyst (language model)',
 }
 
 export type IntelResult = {

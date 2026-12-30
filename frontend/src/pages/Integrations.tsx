@@ -15,7 +15,7 @@ const ROLE: Record<string, { does: string; setup: string }> = {
   thehive: { does: 'Exports an incident as a TheHive case, from the incident page.', setup: 'Set THEHIVE_BASE_URL and THEHIVE_API_KEY in .env' },
   cortex: { does: "Runs the configured analyzer on an incident's IP, from the incident page.", setup: 'Set CORTEX_BASE_URL, CORTEX_API_KEY and CORTEX_ANALYZER_ID in .env' },
   shuffle: { does: 'Sends incident context to a Shuffle workflow webhook. It never runs containment.', setup: 'Set SHUFFLE_WEBHOOK_URL in .env' },
-  anthropic: { does: 'Writes AI incident summaries on request (assistance, not evidence).', setup: 'Set ANTHROPIC_API_KEY in .env' },
+  anthropic: { does: 'Writes AI incident summaries on request (assistance, not evidence).', setup: 'An admin adds a model profile on the AI Security Analyst page.' },
 }
 
 export function Integrations() {

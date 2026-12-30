@@ -1,28 +1,43 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { useAuth } from '../auth'
 import { Badge, Card, EmptyState, FileButton, Loading, PageHeader, table, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 import type { Evidence } from './Evidence'
+import { LlmSettings } from './LlmSettings'
 
-type Summary = { at: string; actor_username: string; body: string; incident_id: string; number: number; title: string }
+type Summary = { at: string; actor_username: string; body: string; incident_id: string; number: number; title: string; model: string | null }
+type Summaries = {
+  configured: boolean
+  profile?: string
+  model?: string
+  destination?: string
+  problem: string | null
+  items: Summary[]
+}
 
 export function AiAnalyst() {
-  const [data, setData] = useState<{ configured: boolean; model: string; items: Summary[] } | null>(null)
+  const { user } = useAuth()
+  const admin = user?.role === 'admin'
+  const [data, setData] = useState<Summaries | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => {
-    api<typeof data>('/api/summaries').then(setData).catch((e) => setError(e.message))
+  const load = useCallback(() => {
+    api<Summaries>('/api/summaries').then((d) => { setData(d); setError('') }).catch((e) => setError(e.message))
   }, [])
+  useEffect(load, [load])
   return (
     <div className="space-y-4">
-      <PageHeader title="AI Security Analyst" subtitle="Incident summaries written by Claude. Assistance, not evidence." />
+      <PageHeader title="AI Security Analyst" subtitle="Incident summaries written by a language model. Assistance, not evidence." />
       {error && <ErrorNote>{error}</ErrorNote>}
       {!data && !error && <Loading />}
-      {data && !data.configured && (
-        <Card><EmptyState title="AI analyst not configured" hint="Set ANTHROPIC_API_KEY in .env and restart the backend. Summaries send incident data to Anthropic." /></Card>
+      {admin && <LlmSettings onChanged={load} />}
+      {data?.problem && <ErrorNote>The active profile {data.profile} cannot be used: {data.problem}.</ErrorNote>}
+      {data && !data.configured && !data.problem && !admin && (
+        <Card><EmptyState title="AI analyst not configured" hint="An administrator adds a model profile on this page." /></Card>
       )}
       {data?.configured && (
-        <p className="text-xs text-ink-3">Model <span className="font-mono text-signal">{data.model}</span>. Ask for a summary from an incident's timeline.</p>
+        <p className="text-xs text-ink-3">Summaries use <span className="font-mono break-all text-signal">{data.model}</span> and send incident data to <span className="font-mono break-all">{data.destination}</span>. Ask for one from an incident's timeline.</p>
       )}
       {data && data.items.length === 0 && data.configured && <Card><EmptyState title="No summaries yet" /></Card>}
       {data?.items.map((s) => (
@@ -32,7 +47,7 @@ export function AiAnalyst() {
           action={<Link className="text-xs text-action-text hover:underline" to={`/incidents/${s.incident_id}`}>Open incident</Link>}
         >
           <p className="mb-2 text-xs text-ink-3">
-            <span className="font-mono">{when(s.at)}</span> · requested by {s.actor_username} <Badge tone="warn">AI assistance · not evidence</Badge>
+            <span className="font-mono">{when(s.at)}</span> · requested by {s.actor_username}{s.model && <> · <span className="font-mono">{s.model}</span></>} <Badge tone="warn">AI assistance · not evidence</Badge>
           </p>
           <p className="whitespace-pre-wrap rounded-2 border border-dashed border-line-2 bg-surface-1 p-2">{s.body}</p>
         </Card>
