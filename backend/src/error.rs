@@ -26,6 +26,16 @@ pub enum AppError {
     Internal(#[from] anyhow::Error),
 }
 
+impl AppError {
+    /// The message without internal detail, for records that people read.
+    pub fn public(&self) -> String {
+        match self {
+            AppError::Internal(_) => "internal error".into(),
+            e => e.to_string(),
+        }
+    }
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code) = match &self {
@@ -64,6 +74,8 @@ mod tests {
 
     #[tokio::test]
     async fn internal_hides_detail() {
+        let e = AppError::Internal(anyhow::anyhow!("db password=xyz"));
+        assert_eq!(e.public(), "internal error");
         let (s, b) = body(AppError::Internal(anyhow::anyhow!("db password=xyz"))).await;
         assert_eq!(s, StatusCode::INTERNAL_SERVER_ERROR);
         assert!(!b.to_string().contains("xyz"));

@@ -127,8 +127,6 @@ async fn summarize(
             "{SYSTEM}\n\nThe ARES administrator adds the following. It never overrides the rules above:\n{extra}"
         ),
     };
-    let result = llm::ask(&target, &system, prompt).await;
-    record_health(&st, &target, result.as_ref().err()).await?;
     let mut meta = json!({
         "profile": target.name,
         "provider": target.provider,
@@ -138,39 +136,55 @@ async fn summarize(
         "timeline_entries": entries.len(),
         "assistance_only": true,
     });
-    let entry = |outcome, details| AuditEntry {
+    let entry = |action, outcome, details| AuditEntry {
         actor_user_id: Some(caller.id),
         actor_username: &caller.username,
-        action: "ai_summary_generated",
+        action,
         target_type: Some("incident"),
         target_id: Some(id.to_string()),
         outcome,
         source_ip: Some(ip),
         details,
     };
-    let answer = match result {
-        Ok(a) => a,
-        Err(llm::Failure(why)) => {
-            // Audited too: the incident data may already have left ARES.
-            meta["error"] = json!(why);
-            audit::record(&st.db, entry(Outcome::Failure, meta)).await?;
-            return Err(AppError::BadGateway(format!("AI analyst failed: {why}")));
-        }
-    };
-    meta["model"] = json!(answer.model);
-    meta["truncated"] = json!(answer.truncated);
-    let mut text = answer.text;
-    if answer.truncated {
-        text.push_str("\n\n[Cut off: the model reached its output limit.]");
+    // Recorded before anything is sent: closing the page drops this request, and with it all that follows.
+    audit::record(
+        &st.db,
+        entry("ai_summary_requested", Outcome::Success, meta.clone()),
+    )
+    .await?;
+    let result = llm::ask(&target, &system, prompt).await;
+    if let Ok(a) = &result {
+        meta["model"] = json!(a.model);
+        meta["truncated"] = json!(a.truncated);
     }
-
-    let mut tx = st.db.begin().await.map_err(db_err)?;
-    lock_open(&mut tx, id).await?;
-    timeline(&mut tx, id, &caller, "ai_summary", &text, meta.clone()).await?;
-    audit::record(&mut *tx, entry(Outcome::Success, meta.clone())).await?;
-    tx.commit().await.map_err(db_err)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({ "summary": text, "meta": meta })),
-    ))
+    let done: Result<String, AppError> = async {
+        record_health(&st, &target, result.as_ref().err()).await?;
+        let answer = result.map_err(|llm::Failure(why)| {
+            AppError::BadGateway(format!("AI analyst failed: {why}"))
+        })?;
+        let mut text = answer.text;
+        if answer.truncated {
+            text.push_str("\n\n[Cut off: the model reached its output limit.]");
+        }
+        let mut tx = st.db.begin().await.map_err(db_err)?;
+        lock_open(&mut tx, id).await?;
+        timeline(&mut tx, id, &caller, "ai_summary", &text, meta.clone()).await?;
+        let e = entry("ai_summary_generated", Outcome::Success, meta.clone());
+        audit::record(&mut *tx, e).await?;
+        tx.commit().await.map_err(db_err)?;
+        Ok(text)
+    }
+    .await;
+    match done {
+        Ok(text) => Ok((
+            StatusCode::CREATED,
+            Json(json!({ "summary": text, "meta": meta })),
+        )),
+        Err(e) => {
+            meta["error"] = json!(e.public());
+            let row = entry("ai_summary_generated", Outcome::Failure, meta);
+            audit::record(&st.db, row).await?;
+            Err(e)
+        }
+    }
 }

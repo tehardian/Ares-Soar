@@ -244,7 +244,7 @@ async fn propose(
         }
         Ok(_) => Outcome::Success,
         Err(e) => {
-            meta["error"] = json!(e.to_string());
+            meta["error"] = json!(e.public());
             Outcome::Failure
         }
     };

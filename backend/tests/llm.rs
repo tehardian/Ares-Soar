@@ -30,6 +30,11 @@ async fn provider() -> (String, Seen) {
                 let b: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
                 let model = b["model"].as_str().unwrap_or("").to_string();
                 log.lock().unwrap().push((uri.path().into(), h, b));
+                match model.as_str() {
+                    "m-stall" => std::future::pending::<()>().await,
+                    "m-slow" => tokio::time::sleep(std::time::Duration::from_millis(500)).await,
+                    _ => {}
+                }
                 reply(uri.path(), &model)
             }
         },
@@ -506,5 +511,69 @@ async fn one_active_profile_and_no_silent_fallback_to_env() {
         ),
         _ => panic!(".env key is used when no profile is active"),
     }
+    clean(&st).await;
+}
+
+/// (action, outcome) of the summary audit rows for an incident, oldest first.
+async fn summary_audits(st: &AppState, inc: &str) -> Vec<(String, String)> {
+    sqlx::query_as(
+        "SELECT action, outcome FROM audit_log
+         WHERE target_id = $1 AND action LIKE 'ai_summary_%' ORDER BY id",
+    )
+    .bind(inc)
+    .fetch_all(&st.db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn sending_incident_data_is_always_audited() {
+    let _t = TURN.lock().await;
+    let (app, st) = common::test_app().await;
+    clean(&st).await;
+    let (base, seen) = provider().await;
+    let (_, _, c) = session_for(&app, &st, "admin").await;
+    let row = |a: &str, o: &str| (a.to_string(), o.to_string());
+    let sent = row("ai_summary_requested", "success");
+    let wait = |model: &'static str| {
+        let seen = seen.clone();
+        async move {
+            while seen_by(&seen, model).is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        }
+    };
+    let mut ids = Vec::new();
+    for model in ["m-stall", "m-slow"] {
+        let p = json!({ "name": model, "provider": "openai", "model": model, "base_url": base });
+        ids.push(create(&app, &c, p).await);
+    }
+
+    // The page is closed while the model is working.
+    assert_eq!(activate(&app, &c, json!(ids[0])).await, StatusCode::OK);
+    let inc = incident(&app, &c).await;
+    tokio::select! {
+        _ = summarize(&app, &c, &inc) => panic!("the model never answers"),
+        () = wait("m-stall") => {}
+    }
+    assert_eq!(summary_audits(&st, &inc).await, std::slice::from_ref(&sent));
+
+    // The incident is closed while the model is working: no summary, but the result is on record.
+    assert_eq!(activate(&app, &c, json!(ids[1])).await, StatusCode::OK);
+    let inc = incident(&app, &c).await;
+    let close = async {
+        wait("m-slow").await;
+        sqlx::query("UPDATE incidents SET status = 'closed' WHERE id = $1::uuid")
+            .bind(&inc)
+            .execute(&st.db)
+            .await
+            .unwrap();
+    };
+    let ((s, b), ()) = tokio::join!(summarize(&app, &c, &inc), close);
+    assert_eq!(s, StatusCode::CONFLICT, "{b}");
+    assert_eq!(
+        summary_audits(&st, &inc).await,
+        [sent, row("ai_summary_generated", "failure")]
+    );
     clean(&st).await;
 }
