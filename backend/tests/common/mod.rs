@@ -346,5 +346,5 @@ pub fn intel_mock() -> std::net::SocketAddr {
 /// A random public-looking IPv4 ending in `last` (never sent anywhere but the mock).
 pub fn public_ip(last: u8) -> String {
     let b = uuid::Uuid::new_v4().into_bytes();
-    format!("45.{}.{}.{last}", b[0], b[1])
+    format!("{}.{}.{}.{last}", 11 + b[2] % 80, b[0], b[1])
 }
