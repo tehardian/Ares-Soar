@@ -57,7 +57,9 @@ fn status_failure(code: u16) -> Failure {
         401 | 403 => format!("the provider rejected the API key (HTTP {code})"),
         404 => "the model or base URL was not found (HTTP 404)".into(),
         400 | 422 => {
-            format!("the provider rejected the request (HTTP {code}); check the model and effort")
+            format!(
+                "the provider rejected the request (HTTP {code}); check the model, effort and API key"
+            )
         }
         429 => "rate limited or out of quota (HTTP 429)".into(),
         _ => format!("the provider answered HTTP {code}"),
