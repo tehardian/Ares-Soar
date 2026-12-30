@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Radar } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Button, Card, EmptyState, Loading, SeverityMark, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, SeverityMark, table, ErrorNote } from '../ui'
 import { when, type Analysis } from '../soc'
 import { IntelTable } from './ThreatIntel'
 
@@ -35,22 +35,22 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
     }
   }
 
-  if (!a) return error ? <p role="alert" className="text-danger">{error}</p> : <Loading />
+  if (!a) return error ? <ErrorNote>{error}</ErrorNote> : <Loading />
 
   return (
     <>
-      {error && <p role="alert" className="text-danger">{error}</p>}
-      <div className="grid gap-4 xl:grid-cols-2">
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Risk score">
           <div className="mb-3 flex items-baseline gap-3">
             <span className="text-3xl font-semibold tabular-nums">{a.risk.score}</span>
             <SeverityMark level={a.risk.level} />
-            <span className="text-xs text-muted">out of 100 · sum of the factors below</span>
+            <span className="text-xs text-ink-2">out of 100 · sum of the factors below</span>
           </div>
           <ul className="space-y-1.5">
             {a.risk.factors.map((f) => (
-              <li key={f.factor} className={`flex items-start justify-between gap-3 ${f.available ? '' : 'text-muted'}`}>
-                <span><span className="font-medium">{FACTOR[f.factor] ?? f.factor}</span> <span className="text-muted">— {f.reason}</span></span>
+              <li key={f.factor} className={`flex items-start justify-between gap-3 ${f.available ? '' : 'text-ink-2'}`}>
+                <span><span className="font-medium">{FACTOR[f.factor] ?? f.factor}</span> <span className="text-ink-2">— {f.reason}</span></span>
                 <span className="font-mono tabular-nums">{f.available ? (f.points > 0 ? `+${f.points}` : f.points) : 'n/a'}</span>
               </li>
             ))}
@@ -67,7 +67,7 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
                     <a href={`https://attack.mitre.org/techniques/${t.id.replace('.', '/')}/`} target="_blank" rel="noreferrer" className="text-action-text hover:underline">
                       <span className="font-mono">{t.id}</span> {t.name}
                     </a>
-                    <span className="text-xs text-muted">{t.events} event(s)</span>
+                    <span className="text-xs text-ink-2">{t.events} event{t.events === 1 ? '' : 's'}</span>
                   </li>
                 ))}
               </ul>
@@ -91,8 +91,8 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
           <div className="space-y-4">
             {a.indicators.map((i) => (
               <div key={i.ip}>
-                <p className="mb-2 font-mono text-xs text-muted">{i.ip}</p>
-                {i.results.length === 0 ? <p className="text-muted">Not looked up yet.</p> : <IntelTable results={i.results} />}
+                <p className="mb-2 font-mono text-xs text-ink-2">{i.ip}</p>
+                {i.results.length === 0 ? <p className="text-ink-2">Not looked up yet.</p> : <IntelTable results={i.results} />}
               </div>
             ))}
           </div>
@@ -100,7 +100,7 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
       </Card>
 
       <Card title="Possibly related events">
-        <p className="mb-3 text-xs text-muted">Unlinked events within 24 h that share an IP, host or user. A shared attribute is a lead, not proof.</p>
+        <p className="mb-3 text-xs text-ink-2">Unlinked events within 24 h that share an IP, host or user. A shared attribute is a lead, not proof.</p>
         {a.related.length === 0 ? (
           <EmptyState title="No related events found" />
         ) : (
@@ -110,10 +110,10 @@ export function IncidentAnalysis({ id, canWrite, version, onChanged }: { id: str
               <tbody>
                 {(allRelated ? a.related : a.related.slice(0, 10)).map(({ event: e, reasons }) => (
                   <tr key={e.id} className={table.tr}>
-                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(e.occurred_at)}</td>
+                    <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(e.occurred_at)}</td>
                     <td className={table.td}><SeverityMark level={e.severity} /></td>
                     <td className={`${table.td} max-w-xs truncate`} title={e.title}>{e.title}</td>
-                    <td className={`${table.td} text-muted`}>{reasons.join(', ')}</td>
+                    <td className={`${table.td} text-ink-2`}>{reasons.join(', ')}</td>
                     <td className={`${table.td} text-right`}>
                       {canWrite && (
                         <Button variant="ghost" disabled={busy} onClick={() => act(() => api(`/api/incidents/${id}/events`, { method: 'POST', body: JSON.stringify({ event_ids: [e.id] }) }))}>

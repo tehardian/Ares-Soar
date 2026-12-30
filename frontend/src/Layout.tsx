@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { LogOut, Menu } from 'lucide-react'
+import { ROLE_LABEL } from './api'
 import { useAuth } from './auth'
 import { ALL_ITEMS, NAV } from './nav'
 import { Badge, Button, StatusDot } from './ui'
@@ -28,13 +29,28 @@ export function Layout() {
   const { user, logout } = useAuth()
   const ready = useReady()
   const { pathname } = useLocation()
+  const [menu, setMenu] = useState(false) // below lg the nav is a drawer
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => setMenu(false), [pathname])
+  useEffect(() => {
+    if (!menu) return
+    navRef.current?.querySelector('a')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setMenu(false)
+      document.getElementById('menu-button')?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menu])
   if (!user) return null
   const current = ALL_ITEMS.find((i) => i.path === pathname || (i.path !== '/' && pathname.startsWith(`${i.path}/`)))
   const group = NAV.find((g) => g.items.some((i) => i === current))?.group
 
   return (
-    <div className="grid min-h-screen grid-cols-[232px_1fr] grid-rows-[48px_1fr]">
-      <nav aria-label="Main" className="row-span-2 overflow-y-auto border-r border-line-1 bg-surface-1">
+    <div className="min-h-screen lg:pl-58">
+      {menu && <div className="fixed inset-0 z-20 bg-surface-0/70 lg:hidden" onClick={() => setMenu(false)} aria-hidden />}
+      <nav ref={navRef} id="main-nav" aria-label="Main" className={`fixed inset-y-0 left-0 z-30 w-58 overflow-y-auto border-r border-line-1 bg-surface-1 lg:block ${menu ? 'block' : 'hidden'}`}>
         <div className="flex h-12 items-baseline gap-2 border-b border-line-1 px-4 leading-[48px]">
           <span className="text-sm font-semibold tracking-[0.2em]">ARES</span>
           <span className="font-mono text-[11px] tracking-[0.06em] text-ink-2">SOAR</span>
@@ -67,23 +83,26 @@ export function Layout() {
         </div>
       </nav>
 
-      <header className="flex items-center justify-between border-b border-line-1 bg-surface-1 px-6">
-        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{current && `${group} / ${current.label}`}</div>
-        <div className="flex items-center gap-4">
+      <header className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-line-1 bg-surface-1 px-4 lg:px-6">
+        <Button id="menu-button" variant="ghost" className="-ml-2 lg:hidden" onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu} aria-controls="main-nav">
+          <Menu aria-hidden />
+        </Button>
+        <div className="min-w-0 flex-1 truncate font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-2">{current && `${group} / ${current.label}`}</div>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
           <span className="flex items-center gap-2 text-xs text-ink-2" title={ready.detail}>
             <StatusDot ok={ready.ok} />
             <span className="sr-only sm:not-sr-only">{ready.ok ? 'Operational' : ready.ok === null ? 'Checking' : 'Degraded'}</span>
           </span>
           <div className="h-5 w-px bg-line-1" />
           <span className="font-medium">{user.username}</span>
-          <Badge tone="action" plain>{user.role}</Badge>
+          <Badge tone="action" plain>{ROLE_LABEL[user.role]}</Badge>
           <Button variant="ghost" onClick={logout} aria-label="Log out">
             <LogOut className="size-4" aria-hidden />
           </Button>
         </div>
       </header>
 
-      <main className="overflow-auto p-6">
+      <main className="p-4 lg:p-6">
         <div className="mx-auto max-w-7xl">
           <Outlet />
         </div>

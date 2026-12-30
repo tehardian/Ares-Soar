@@ -7,7 +7,7 @@ import { IncidentAnalysis } from './IncidentAnalysis'
 import { IncidentResponse } from './Response'
 import { IncidentEvidence } from './Evidence'
 import { IncidentConnectors } from './Connectors'
-import { Badge, Button, Card, EmptyState, Loading, SeverityMark, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, SeverityMark, field, label, table, ErrorNote } from '../ui'
 import {
   NEXT_STATUS, SEVERITIES, STATUS_TONE, incNo, when,
   type EventRow, type Incident, type Severity, type Status, type TimelineEntry,
@@ -63,23 +63,23 @@ export function IncidentDetail() {
     act(() => api(`/api/incidents/${id}/comments`, { method: 'POST', body: JSON.stringify({ body: comment }) }).then(() => setComment('')))
   }
 
-  if (!d) return error ? <p role="alert" className="text-danger">{error}</p> : <Loading />
+  if (!d) return error ? <ErrorNote>{error}</ErrorNote> : <Loading />
   const inc = d.incident
   const canWrite = user?.role !== 'read_only' && inc.status !== 'closed'
 
   return (
     <div className="space-y-4">
-      <Link to="/incidents" className="inline-flex items-center gap-1 text-muted hover:text-fg">
+      <Link to="/incidents" className="inline-flex items-center gap-1 text-ink-2 hover:text-ink-1">
         <ArrowLeft className="size-4" aria-hidden /> Incidents
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="font-mono text-xs text-muted">{incNo(inc.number)}</p>
+          <p className="font-mono text-xs text-ink-2">{incNo(inc.number)}</p>
           <h1 className="text-xl font-semibold tracking-tight">{inc.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <SeverityMark level={inc.severity} />
             <Badge tone={STATUS_TONE[inc.status]}>{inc.status}</Badge>
-            <span className="text-xs text-muted">
+            <span className="text-xs text-ink-2">
               confidence {inc.confidence ?? '—'} · opened by {inc.created_by_username} · {when(inc.created_at)}
             </span>
           </div>
@@ -94,9 +94,9 @@ export function IncidentDetail() {
           </div>
         )}
       </div>
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-4">
           {inc.description && <Card title="Description"><p className="whitespace-pre-wrap">{inc.description}</p></Card>}
           <Card title="Linked events">
@@ -109,11 +109,11 @@ export function IncidentDetail() {
                   <tbody>
                     {d.events.map((e) => (
                       <tr key={e.id} className={table.tr}>
-                        <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(e.occurred_at)}</td>
+                        <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(e.occurred_at)}</td>
                         <td className={`${table.td} font-mono text-xs`}>{e.source}</td>
                         <td className={table.td}><SeverityMark level={e.severity} /></td>
                         <td className={`${table.td} min-w-60`}>{e.title}</td>
-                        <td className={`${table.td} text-muted`}>{e.host ?? '—'}</td>
+                        <td className={`${table.td} text-ink-2`}>{e.host ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -129,16 +129,16 @@ export function IncidentDetail() {
               </Button>
             )}
           >
-            <ol className="space-y-3 border-l border-line pl-4">
+            <ol className="space-y-3 border-l border-line-1 pl-4">
               {d.timeline.map((t) => (
                 <li key={t.id} className="relative">
-                  <span className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-accent" aria-hidden />
+                  <span className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-signal" aria-hidden />
                   <p>
-                    <span className="font-medium">{t.actor_username}</span> <span className="text-muted">{describe(t)}</span>
+                    <span className="font-medium">{t.actor_username}</span> <span className="text-ink-2">{describe(t)}</span>
                     {t.kind === 'ai_summary' && <> <Badge tone="warn">AI assistance · not evidence</Badge></>}
                   </p>
-                  {t.body && <p className={`mt-1 whitespace-pre-wrap rounded-md p-2 ${t.kind === 'ai_summary' ? 'border border-dashed border-line-2 bg-surface-1' : 'bg-panel-2'}`}>{t.body}</p>}
-                  <p className="text-xs text-muted tabular-nums">{when(t.at)}</p>
+                  {t.body && <p className={`mt-1 whitespace-pre-wrap rounded-1 p-2 ${t.kind === 'ai_summary' ? 'border border-dashed border-line-2 bg-surface-1' : 'bg-surface-2'}`}>{t.body}</p>}
+                  <p className="text-xs text-ink-2 tabular-nums">{when(t.at)}</p>
                 </li>
               ))}
             </ol>
@@ -166,7 +166,7 @@ export function IncidentDetail() {
         <Card title="Details" className="h-fit">
           <dl className="space-y-3">
             <div>
-              <dt className="text-xs text-muted">Assignee</dt>
+              <dt className={label}>Assignee</dt>
               <dd className="flex items-center justify-between gap-2">
                 <span>{inc.assignee_username ?? 'Unassigned'}</span>
                 {canWrite && (inc.assignee_id === user?.id ? (
@@ -177,7 +177,7 @@ export function IncidentDetail() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted">Severity</dt>
+              <dt className={label}>Severity</dt>
               <dd>
                 <select className={field} value={inc.severity} disabled={!canWrite || busy} onChange={(e) => patch({ severity: e.target.value as Severity })} aria-label="Severity">
                   {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
@@ -185,7 +185,7 @@ export function IncidentDetail() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted">Confidence (0–100)</dt>
+              <dt className={label}>Confidence (0–100)</dt>
               <dd>
                 <input
                   type="number" min={0} max={100} className={field} disabled={!canWrite || busy} defaultValue={inc.confidence ?? ''} key={inc.updated_at}
@@ -198,7 +198,7 @@ export function IncidentDetail() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted">Disposition</dt>
+              <dt className={label}>Disposition</dt>
               <dd>
                 <select className={field} value={inc.disposition ?? ''} disabled={!canWrite || busy} onChange={(e) => patch({ disposition: e.target.value || null })} aria-label="Disposition">
                   <option value="">not set</option>
@@ -208,7 +208,7 @@ export function IncidentDetail() {
                 </select>
               </dd>
             </div>
-            {inc.resolved_at && <div><dt className="text-xs text-muted">Resolved</dt><dd className="tabular-nums">{when(inc.resolved_at)}</dd></div>}
+            {inc.resolved_at && <div><dt className={label}>Resolved</dt><dd className="tabular-nums">{when(inc.resolved_at)}</dd></div>}
           </dl>
         </Card>
       </div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { UserPlus } from 'lucide-react'
-import { api, type Role } from '../api'
-import { Badge, Button, Card, Loading, PageHeader, field, table } from '../ui'
+import { ROLE_LABEL, api, type Role } from '../api'
+import { Badge, Button, Card, Loading, PageHeader, field, label, table, ErrorNote } from '../ui'
 import { useAuth } from '../auth'
 import { when } from '../soc'
 
@@ -42,24 +42,22 @@ export function Users() {
   return (
     <div className="space-y-6">
       <PageHeader title="Users and Roles" subtitle="Accounts and their access level" />
-      {error && (
-        <div role="alert" className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-danger">{error}</div>
-      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card title="New user">
         <form onSubmit={create} className="grid items-end gap-3 md:grid-cols-[1fr_1fr_160px_auto]">
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium text-muted">Username</span>
+          <label>
+            <span className={label}>Username</span>
             <input className={field} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
           </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium text-muted">Initial password (12+ chars)</span>
+          <label>
+            <span className={label}>Initial password (12+ chars)</span>
             <input className={field} type="password" autoComplete="new-password" minLength={12} value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })} required />
           </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium text-muted">Role</span>
+          <label>
+            <span className={label}>Role</span>
             <select className={field} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-              {ROLES.map((r) => <option key={r}>{r}</option>)}
+              {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </select>
           </label>
           <Button variant="primary">
@@ -86,18 +84,18 @@ export function Users() {
                     </td>
                     <td className={table.td}>
                       <select className={`${field} w-36!`} aria-label={`Role for ${u.username}`} value={u.role} disabled={self}
-                        onChange={(e) => window.confirm(`Change ${u.username} from ${u.role} to ${e.target.value}?`) && patch(u.id, { role: e.target.value as Role })}>
-                        {ROLES.map((r) => <option key={r}>{r}</option>)}
+                        onChange={(e) => window.confirm(`Change ${u.username} from ${ROLE_LABEL[u.role]} to ${ROLE_LABEL[e.target.value as Role]}?`) && patch(u.id, { role: e.target.value as Role })}>
+                        {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                       </select>
                     </td>
                     <td className={table.td}>
                       <label className="inline-flex cursor-pointer items-center gap-2">
-                        <input type="checkbox" className="size-4 accent-brand" aria-label={`Active: ${u.username}`} checked={u.is_active} disabled={self}
+                        <input type="checkbox" className="size-4" aria-label={`Active: ${u.username}`} checked={u.is_active} disabled={self}
                           onChange={(e) => (e.target.checked || window.confirm(`Disable ${u.username}? They will no longer be able to sign in.`)) && patch(u.id, { is_active: e.target.checked })} />
                         <Badge tone={u.is_active ? "ok" : "neutral"}>{u.is_active ? "active" : "disabled"}</Badge>
                       </label>
                     </td>
-                    <td className={`${table.td} text-muted tabular-nums`}>{when(u.created_at)}</td>
+                    <td className={`${table.td} text-ink-2 tabular-nums`}>{when(u.created_at)}</td>
                   </tr>
                 )
               })}

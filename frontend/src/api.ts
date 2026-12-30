@@ -1,4 +1,5 @@
 export type Role = 'admin' | 'analyst' | 'read_only'
+export const ROLE_LABEL: Record<Role, string> = { admin: 'admin', analyst: 'analyst', read_only: 'read only' }
 export type Me = { id: string; username: string; role: Role }
 
 export class ApiError extends Error {

@@ -1,8 +1,8 @@
-import { Fragment, useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, Loading, PageHeader, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, FileButton, Loading, PageHeader, field, table, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 
 export type Evidence = {
@@ -57,7 +57,7 @@ function EvidenceTable({ items, canHandle, showIncident, onChanged }: { items: E
 
   return (
     <>
-      {error && <p role="alert" className="mb-2 text-state-fail">{error}</p>}
+      {error && <ErrorNote className="mb-2">{error}</ErrorNote>}
       <div className={table.wrap}>
         <table className={table.table}>
           <thead>
@@ -119,10 +119,7 @@ export function IncidentEvidence({ id, canWrite, onChanged }: { id: string; canW
   }, [id])
   useEffect(load, [load])
 
-  async function collect(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
+  async function collect(file: File) {
     if (file.size > MAX_BYTES) return setError('Files over 10 MiB are not accepted.')
     setBusy(true)
     setError('')
@@ -149,14 +146,11 @@ export function IncidentEvidence({ id, canWrite, onChanged }: { id: string; canW
         {canWrite && (
           <div className="flex flex-wrap items-center gap-2">
             <input className={`${field} w-56!`} placeholder="Source (host, path)" value={source} onChange={(e) => setSource(e.target.value)} maxLength={200} aria-label="Evidence source" />
-            <label className={`inline-flex h-7 cursor-pointer items-center rounded-1 border border-line-2 bg-surface-2 px-3 font-medium focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus hover:bg-surface-3 ${busy ? 'pointer-events-none opacity-45' : ''}`}>
-              {busy ? 'Hashing and storing…' : 'Collect file'}
-              <input type="file" className="sr-only" onChange={collect} disabled={busy} />
-            </label>
+            <FileButton busy={busy} onPick={collect}>{busy ? 'Hashing and storing…' : 'Collect file'}</FileButton>
             <span className="text-xs text-ink-2">SHA-256 is recorded at collection. Max 10 MiB.</span>
           </div>
         )}
-        {error && <p role="alert" className="mt-2 text-state-fail">{error}</p>}
+        {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
       </div>
       {!items && !error && <Loading />}
       {items && items.length === 0 && <EmptyState title="No evidence collected" hint="Files attached here are hashed and every access is recorded." />}
@@ -177,7 +171,7 @@ export function EvidenceRegistry() {
   return (
     <div>
       <PageHeader title="Evidence Registry" subtitle="Every collected file, its SHA-256 and its chain of custody" />
-      {error && <p role="alert" className="mb-3 text-state-fail">{error}</p>}
+      {error && <ErrorNote className="mb-3">{error}</ErrorNote>}
       <Card>
         {!items && !error && <Loading />}
         {items?.length === 0 ? (

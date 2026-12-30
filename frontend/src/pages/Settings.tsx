@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { api } from '../api'
+import { ROLE_LABEL, api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, PageHeader, field, label } from '../ui'
+import { Badge, Button, Card, ErrorNote, PageHeader, field, label } from '../ui'
 
 export function Settings() {
   const { user } = useAuth()
@@ -27,7 +27,7 @@ export function Settings() {
       <PageHeader title="Settings" subtitle="Your account" />
       <Card title="Account">
         <p className="text-sm">
-          <span className="font-mono">{user?.username}</span> <Badge tone="action">{user?.role}</Badge>
+          <span className="font-mono">{user?.username}</span> <Badge tone="action">{user && ROLE_LABEL[user.role]}</Badge>
         </p>
       </Card>
       <Card title="Change password">
@@ -40,7 +40,7 @@ export function Settings() {
             <label className={label} htmlFor="new-pw">New password</label>
             <input id="new-pw" type="password" autoComplete="new-password" className={field} value={next} onChange={(e) => setNext(e.target.value)} required />
           </div>
-          {msg && <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'text-state-ok' : 'text-state-fail'}>{msg.text}</p>}
+          {msg && (msg.ok ? <p role="status" className="text-state-ok">{msg.text}</p> : <ErrorNote>{msg.text}</ErrorNote>)}
           <Button variant="primary" type="submit">Change password</Button>
         </form>
       </Card>

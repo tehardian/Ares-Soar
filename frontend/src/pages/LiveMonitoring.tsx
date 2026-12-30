@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronDown, Siren } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table } from '../ui'
+import { Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
 import { qs, when, type EventRow, type Page } from '../soc'
 import { CreateIncident } from './Incidents'
 
@@ -87,10 +87,10 @@ export function LiveMonitoring() {
             {['info', 'low', 'medium', 'high', 'critical'].map((s) => <option key={s}>{s}</option>)}
           </select>
         </div>
-        {error && <p role="alert" className="text-danger">{error}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
         {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && (
-          <EmptyState title="No events received" hint="Events arrive here once an integration (Phase 3) or POST /api/events sends them." />
+          <EmptyState title="No events received" hint="Events arrive here once Wazuh is connected (see Integrations) or a client posts to /api/events." />
         )}
         {rows.length > 0 && (
           <div className={table.wrap}>
@@ -109,14 +109,14 @@ export function LiveMonitoring() {
                         <input type="checkbox" checked={picked.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.title}`} />
                       </td>
                     )}
-                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(e.received_at)}</td>
+                    <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(e.received_at)}</td>
                     <td className={`${table.td} font-mono text-xs`}>{e.source}</td>
                     <td className={table.td}><SeverityMark level={e.severity} /></td>
-                    <td className={`${table.td} text-muted`}>{e.category}</td>
+                    <td className={`${table.td} text-ink-2`}>{e.category}</td>
                     <td className={`${table.td} max-w-2xs truncate`} title={e.title}>{e.title}</td>
-                    <td className={`${table.td} whitespace-nowrap text-muted`}>{e.host ?? '—'}</td>
-                    <td className={`${table.td} font-mono text-xs text-muted`}>{e.src_ip ?? '—'}</td>
-                    <td className={`${table.td} text-muted`}>{e.username ?? '—'}</td>
+                    <td className={`${table.td} whitespace-nowrap text-ink-2`}>{e.host ?? '—'}</td>
+                    <td className={`${table.td} font-mono text-xs text-ink-2`}>{e.src_ip ?? '—'}</td>
+                    <td className={`${table.td} text-ink-2`}>{e.username ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

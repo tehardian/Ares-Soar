@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { FlaskConical, KeyRound, Pencil, Power } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Button, Card, Loading, field, type Tone } from '../ui'
+import { Badge, Button, Card, Loading, field, type Tone, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, when, type IntelResult } from '../soc'
 
 type Setting = {
@@ -73,27 +73,27 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
   }
 
   return (
-    <section className={`rounded-xl border bg-panel p-4 ${s.enabled ? 'border-line' : 'border-line/60 opacity-80'}`}>
+    <section className={`rounded-2 border bg-surface-1 p-4 ${s.enabled ? 'border-line-1' : 'border-line-1 opacity-80'}`}>
       <header className="flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
             <h3 className="font-semibold">{INTEGRATION_LABEL[s.name] ?? s.name}</h3>
             <Badge tone="action">CTI</Badge>
           </div>
-          <p className="mt-0.5 font-mono text-xs text-muted">{s.base_url}{s.base_url_overridden && ' (custom)'}</p>
+          <p className="mt-0.5 font-mono text-xs text-ink-2">{s.base_url}{s.base_url_overridden && ' (custom)'}</p>
         </div>
         <span className="shrink-0 whitespace-nowrap" title={s.health?.error ?? undefined}><Badge tone={tone}>{label}</Badge></span>
       </header>
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+      <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-2">
         <KeyRound className="size-3.5" aria-hidden />
         {s.key_last4 ? `…${s.key_last4} · ` : ''}{SOURCE[s.key_source]}
       </p>
       {s.health && s.enabled && !stale(s) && (
-        <p className={`mt-1 text-xs ${s.health.status === 'error' ? 'text-danger' : 'text-muted'}`}>
+        <p className={`mt-1 text-xs ${s.health.status === 'error' ? 'text-state-fail' : 'text-ink-2'}`}>
           Last lookup {when(s.health.at)}{s.health.status === 'error' && `: ${s.health.error}`}
         </p>
       )}
-      {s.updated_by_username && <p className="mt-1 text-xs text-muted">Changed by {s.updated_by_username}, {s.updated_at && when(s.updated_at)}</p>}
+      {s.updated_by_username && <p className="mt-1 text-xs text-ink-2">Changed by {s.updated_by_username}, {s.updated_at && when(s.updated_at)}</p>}
 
       {editing && (
         <form onSubmit={save} className="mt-3 space-y-2">
@@ -113,9 +113,9 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
         </form>
       )}
 
-      {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
+      {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
       {tested && (
-        <p className={`mt-2 text-xs ${tested.status === 'ok' ? 'text-ok' : 'text-danger'}`}>
+        <p className={`mt-2 text-xs ${tested.status === 'ok' ? 'text-state-ok' : 'text-state-fail'}`}>
           Test (8.8.8.8): {tested.status === 'ok' ? 'connected, provider answered' : tested.status === 'rate_limited' ? 'rate limited by the provider' : tested.error}
         </p>
       )}
@@ -151,15 +151,15 @@ export function IntelSettings({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Card title="Threat intelligence providers">
-      <p className="mb-3 text-xs text-muted">
+      <p className="mb-3 text-xs text-ink-2">
         Keys saved here are encrypted and override .env. Keys are never shown again, only their last four characters. Every change is audited.
       </p>
       {data && !data.encryption_ready && (
-        <p className="mb-3 rounded-md bg-warn/10 px-3 py-2 text-xs text-warn">
+        <p className="mb-3 rounded-1 bg-sev-medium-tint px-3 py-2 text-xs text-sev-medium">
           ENCRYPTION_KEY is not set, so keys can only come from .env. Generate one with <code>openssl rand -base64 32</code>.
         </p>
       )}
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       {!data && !error && <Loading />}
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         {data?.items.map((s) => (

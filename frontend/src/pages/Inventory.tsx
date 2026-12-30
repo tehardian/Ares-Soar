@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { Badge, Card, DryRun, EmptyState, Loading, PageHeader, SeverityMark, table, type SeverityLevel } from '../ui'
+import { Badge, Card, DryRun, EmptyState, Loading, PageHeader, SeverityMark, table, type SeverityLevel, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 
 function useList<T>(path: string, key: string) {
@@ -23,7 +24,7 @@ export function Agents() {
   return (
     <div className="space-y-4">
       <PageHeader title="Agents" subtitle="Hosts that reported events, derived from ingested data" />
-      {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card flush>
         {!items ? (
           !error && <Loading />
@@ -61,7 +62,7 @@ export function NetworkMonitoring() {
   return (
     <div className="space-y-4">
       <PageHeader title="Network Monitoring" subtitle="IP addresses seen in ingested events" />
-      {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card flush>
         {!items ? (
           !error && <Loading />
@@ -94,7 +95,9 @@ export function NetworkMonitoring() {
 type Edge = { incident_id: string; number: number; title: string; severity: SeverityLevel; host: string | null; src_ip: string | null; dst_ip: string | null }
 
 const ROW = 30
-const COL = [16, 340, 640]
+const COL = [16, 340, 680]
+const CHAR = 6.6 // advance of the 11px mono font, so a line can start where its label ends
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 const SEV_COLOR: Record<string, string> = { critical: 'var(--color-sev-critical)', high: 'var(--color-sev-high)', medium: 'var(--color-sev-medium)', low: 'var(--color-sev-low)' }
 
 /** Incident → host → IP in three columns. A host or IP shared by several incidents is where they correlate. */
@@ -120,14 +123,21 @@ export function AttackGraph() {
   ;[...incidents.keys()].forEach((id, n) => pos.set(`i:${id}`, [COL[0], n]))
   ;[...hosts].forEach((h, n) => pos.set(`h:${h}`, [COL[1], n]))
   ;[...ips].forEach((p, n) => pos.set(`p:${p}`, [COL[2], n]))
-  const height = Math.max(incidents.size, hosts.size, ips.size) * ROW + 24
-  const y = (n: number) => 28 + n * ROW
+  const height = Math.max(incidents.size, hosts.size, ips.size) * ROW + 32
+  const y = (n: number) => 36 + n * ROW
+  const incidentText = (e: Edge) => cut(`${incNo(e.number)} ${e.title}`, 40)
+  const hostText = (h: string) => cut(h, 44)
+  /** Where the label of an incident or host node ends. */
+  const end = (key: string) => {
+    const id = key.slice(2)
+    return key.startsWith('i:') ? COL[0] + 10 + incidentText(incidents.get(id)!).length * CHAR : COL[1] + hostText(id).length * CHAR
+  }
   const shared = (key: string) => [...links].filter((l) => l.endsWith(`|${key}`)).length > 1
 
   return (
     <div className="space-y-4">
       <PageHeader title="Attack Graph" subtitle="Unclosed incidents linked to the hosts and IPs of their events" />
-      {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card title="Relationships" action={<span className="text-xs text-ink-3">A shared node is correlation, not proof.</span>}>
         {!edges ? (
           !error && <Loading />
@@ -135,24 +145,26 @@ export function AttackGraph() {
           <EmptyState title="Nothing to graph yet" hint="Link events to an open incident to see its hosts and IPs here." />
         ) : (
           <div className="overflow-x-auto">
-            <svg width={COL[2] + 220} height={height} className="font-mono text-[11px]" role="img" aria-label="Incident, host and IP relationships">
+            <svg width={COL[2] + 270} height={height} className="font-mono text-[11px]" role="group" aria-label="Incident, host and IP relationships">
               {['INCIDENT', 'HOST', 'IP'].map((t, i) => <text key={t} x={COL[i]} y={12} fill="var(--color-ink-3)">{t}</text>)}
               {[...links].map((l) => {
-                const [a, b] = l.split('|').map((k) => pos.get(k)!)
-                return <line key={l} x1={a[0] + (a[0] === COL[0] ? 290 : 200)} y1={y(a[1]) - 4} x2={b[0] - 6} y2={y(b[1]) - 4} stroke="var(--color-line-2)" />
+                const [from, to] = l.split('|')
+                const [a, b] = [pos.get(from)!, pos.get(to)!]
+                return <line key={l} x1={end(from) + 6} y1={y(a[1]) - 4} x2={b[0] - 6} y2={y(b[1]) - 4} stroke="var(--color-line-2)" />
               })}
               {[...incidents.values()].map((e) => {
                 const [x, n] = pos.get(`i:${e.incident_id}`)!
                 return (
-                  <a key={e.incident_id} href={`/incidents/${e.incident_id}`}>
+                  <Link key={e.incident_id} to={`/incidents/${e.incident_id}`}>
+                    <title>{`${incNo(e.number)} ${e.title}`}</title>
                     <rect x={x} y={y(n) - 12} width={4} height={14} fill={SEV_COLOR[e.severity]} />
-                    <text x={x + 10} y={y(n)} fill="var(--color-action-text)">{incNo(e.number)} {e.title.slice(0, 30)}</text>
-                  </a>
+                    <text x={x + 10} y={y(n)} fill="var(--color-action-text)">{incidentText(e)}</text>
+                  </Link>
                 )
               })}
               {[...hosts].map((h) => {
                 const [x, n] = pos.get(`h:${h}`)!
-                return <text key={h} x={x} y={y(n)} fill={shared(`h:${h}`) ? 'var(--color-signal)' : 'var(--color-ink-1)'}>{h}</text>
+                return <text key={h} x={x} y={y(n)} fill={shared(`h:${h}`) ? 'var(--color-signal)' : 'var(--color-ink-1)'}><title>{h}</title>{hostText(h)}</text>
               })}
               {[...ips].map((p) => {
                 const [x, n] = pos.get(`p:${p}`)!

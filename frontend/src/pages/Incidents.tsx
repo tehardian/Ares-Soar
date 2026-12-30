@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, Plus } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
 import { SEVERITIES, STATUSES, STATUS_TONE, incNo, qs, when, type Incident, type Page, type Severity } from '../soc'
 
 export function Incidents() {
@@ -68,7 +68,7 @@ export function Incidents() {
             <option value="none">Unassigned</option>
           </select>
         </div>
-        {error && <p role="alert" className="text-danger">{error}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
         {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && (
           <EmptyState title="No incidents" hint={canWrite ? 'Create one, or raise one from Live Monitoring.' : undefined} />
@@ -84,14 +84,14 @@ export function Incidents() {
               <tbody>
                 {rows.map((i) => (
                   <tr key={i.id} className={table.tr}>
-                    <td className={`${table.td} font-mono text-xs text-muted`}>{incNo(i.number)}</td>
+                    <td className={`${table.td} font-mono text-xs text-ink-2`}>{incNo(i.number)}</td>
                     <td className={table.td}>
-                      <Link to={`/incidents/${i.id}`} className="font-medium text-fg hover:text-action-text">{i.title}</Link>
+                      <Link to={`/incidents/${i.id}`} className="font-medium text-ink-1 hover:text-action-text">{i.title}</Link>
                     </td>
                     <td className={table.td}><SeverityMark level={i.severity} /></td>
                     <td className={table.td}><Badge tone={STATUS_TONE[i.status]}>{i.status}</Badge></td>
-                    <td className={`${table.td} text-muted`}>{i.assignee_username ?? '—'}</td>
-                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(i.created_at)}</td>
+                    <td className={`${table.td} text-ink-2`}>{i.assignee_username ?? '—'}</td>
+                    <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(i.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -133,14 +133,14 @@ export function CreateIncident({ onDone, eventIds = [] }: { onDone: (id?: string
   }
 
   return (
-    <Card title={eventIds.length ? `New incident from ${eventIds.length} event(s)` : 'New incident'} className="mb-4">
+    <Card title={eventIds.length ? `New incident from ${eventIds.length} event${eventIds.length === 1 ? '' : 's'}` : 'New incident'} className="mb-4">
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_10rem]">
         <input className={field} placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={300} aria-label="Title" />
         <select className={field} value={severity} onChange={(e) => setSeverity(e.target.value as Severity)} aria-label="Severity">
           {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
         </select>
         <textarea className={`${field} sm:col-span-2`} rows={3} placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Description" />
-        {error && <p role="alert" className="text-danger sm:col-span-2">{error}</p>}
+        {error && <ErrorNote className="sm:col-span-2">{error}</ErrorNote>}
         <div className="flex gap-2 sm:col-span-2">
           <Button variant="primary" type="submit" disabled={busy}>Create</Button>
           <Button type="button" variant="ghost" onClick={() => onDone()}>Cancel</Button>

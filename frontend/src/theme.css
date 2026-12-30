@@ -45,19 +45,6 @@
   --color-state-fail: var(--color-sev-critical);
   --color-dry-run: #56678a;
 
-  /* Legacy names still used by pages; they point at the tokens above. Prefer the token names in new code. */
-  --color-canvas: var(--color-surface-0);
-  --color-panel: var(--color-surface-1);
-  --color-panel-2: var(--color-surface-2);
-  --color-line: var(--color-line-1);
-  --color-fg: var(--color-ink-1);
-  --color-muted: var(--color-ink-2);
-  --color-brand: var(--color-action);
-  --color-accent: var(--color-signal);
-  --color-danger: var(--color-sev-critical);
-  --color-warn: var(--color-sev-medium);
-  --color-ok: var(--color-state-ok);
-
   /* Shape: 2px controls, 4px cards, nothing rounder. Tailwind's own steps are capped to match. */
   --radius-1: 2px;
   --radius-2: 4px;
@@ -78,6 +65,9 @@
   /* The 13px base sits on body: on html it would shrink every rem-based size and space. */
   body {
     @apply text-[13px] leading-5;
+  }
+  input[type='checkbox'] {
+    accent-color: var(--color-action);
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-focus;

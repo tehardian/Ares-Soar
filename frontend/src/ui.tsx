@@ -159,6 +159,32 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: Reac
   )
 }
 
+/** A failed request or rejected input, always in the same box. */
+export function ErrorNote({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return (
+    <p role="alert" className={`rounded-1 border border-state-fail/40 bg-sev-critical-tint px-3 py-2 text-state-fail ${className}`}>
+      {children}
+    </p>
+  )
+}
+
+/** File picker that looks like an outline Button. Picking the same file twice fires again. */
+export function FileButton({ onPick, busy = false, children }: { onPick: (file: File) => void; busy?: boolean; children: ReactNode }) {
+  return (
+    <label className={`inline-flex h-7 cursor-pointer items-center rounded-1 border px-3 font-medium focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus ${BUTTON.outline} ${busy ? 'pointer-events-none opacity-45' : ''}`}>
+      {children}
+      <input
+        type="file" className="sr-only" disabled={busy}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) onPick(file)
+        }}
+      />
+    </label>
+  )
+}
+
 /** Shown until the first response arrives, so a table never looks empty while it loads. */
 export function Loading() {
   return <p role="status" className="px-4 py-8 text-center text-ink-2">Loading…</p>

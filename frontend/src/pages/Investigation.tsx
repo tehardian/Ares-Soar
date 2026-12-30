@@ -1,7 +1,7 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
-import { Badge, Card, EmptyState, Loading, PageHeader, field, label, table } from '../ui'
+import { Badge, Card, EmptyState, FileButton, Loading, PageHeader, table, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 import type { Evidence } from './Evidence'
 
@@ -16,7 +16,7 @@ export function AiAnalyst() {
   return (
     <div className="space-y-4">
       <PageHeader title="AI Security Analyst" subtitle="Incident summaries written by Claude. Assistance, not evidence." />
-      {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       {!data && !error && <Loading />}
       {data && !data.configured && (
         <Card><EmptyState title="AI analyst not configured" hint="Set ANTHROPIC_API_KEY in .env and restart the backend. Summaries send incident data to Anthropic." /></Card>
@@ -55,9 +55,7 @@ export function DigitalForensics() {
     api<{ items: Evidence[] }>('/api/evidence').then((r) => setEvidence(r.items)).catch((e) => setError(e.message))
   }, [])
 
-  async function pick(e: ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]
-    if (!f) return
+  async function pick(f: File) {
     setError('')
     setResult(null)
     try {
@@ -71,10 +69,12 @@ export function DigitalForensics() {
   return (
     <div className="space-y-4">
       <PageHeader title="Digital Forensics" subtitle="Hash a file locally and check it against collected evidence" />
-      {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card title="SHA-256 lookup">
-        <label className={label} htmlFor="forensic-file">File (hashed in this browser, not uploaded)</label>
-        <input id="forensic-file" type="file" className={field} onChange={pick} />
+        <div className="flex flex-wrap items-center gap-2">
+          <FileButton onPick={pick}>Choose file</FileButton>
+          <span className="text-xs text-ink-2">Hashed in this browser, never uploaded.</span>
+        </div>
         {result && (
           <div className="mt-3 space-y-2">
             <p className="text-xs text-ink-2">{result.name} · <span className="font-mono">{result.size} B</span></p>

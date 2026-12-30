@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { api } from '../api'
-import { Badge, Button, Card, EmptyState, Loading, PageHeader, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, PageHeader, table, ErrorNote } from '../ui'
 import { when } from '../soc'
 
 type Row = {
@@ -45,7 +45,7 @@ export function AuditLogs() {
     <div>
       <PageHeader title="Audit Logs" subtitle="Append-only record of every security-relevant action" />
       <Card>
-        {error && <p role="alert" className="text-danger">{error}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
         {!loaded && <Loading />}
         {loaded && !error && rows.length === 0 && <EmptyState title="No audit events yet" />}
         {rows.length > 0 && (
@@ -61,17 +61,17 @@ export function AuditLogs() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className={table.tr}>
-                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(r.at)}</td>
+                    <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(r.at)}</td>
                     <td className={`${table.td} font-medium`}>{r.actor_username}</td>
                     <td className={`${table.td} font-mono text-xs`}>{r.action}</td>
-                    <td className={`${table.td} font-mono text-xs text-muted`}>{r.target_type ? `${r.target_type}:${r.target_id ?? ""}` : ""}</td>
+                    <td className={`${table.td} font-mono text-xs text-ink-2`}>{r.target_type ? `${r.target_type}:${r.target_id ?? ""}` : ""}</td>
                     <td className={table.td}><Badge tone={OUTCOME[r.outcome]}>{r.outcome}</Badge></td>
-                    <td className={`${table.td} font-mono text-xs text-muted`}>{r.source_ip ?? ""}</td>
+                    <td className={`${table.td} font-mono text-xs text-ink-2`}>{r.source_ip ?? ""}</td>
                     <td className={table.td}>
                       {Object.keys(r.details).length > 0 && (
                         <details>
                           <summary className="cursor-pointer text-action-text">view</summary>
-                          <pre className="mt-1 max-w-md overflow-x-auto rounded bg-canvas p-2 text-xs">{JSON.stringify(r.details, null, 2)}</pre>
+                          <pre className="mt-1 max-w-md overflow-x-auto rounded-1 bg-surface-0 p-2 text-xs">{JSON.stringify(r.details, null, 2)}</pre>
                         </details>
                       )}
                     </td>

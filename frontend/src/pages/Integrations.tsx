@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Card, EmptyState, Loading, PageHeader, StatusDot, table } from '../ui'
+import { Badge, Card, EmptyState, Loading, PageHeader, StatusDot, table, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, when, type Integration } from '../soc'
 import { IntelSettings } from './IntelSettings'
 
-const CTI = { does: 'Enriches public IPs on incidents and lookups (Phase 4).', setup: 'An admin adds the API key on the card above, or in .env.' }
+const CTI = { does: 'Enriches public IPs on incidents and lookups.', setup: 'An admin adds the API key on the card above, or in .env.' }
 // What each integration does in ARES today, and how to switch it on.
 const ROLE: Record<string, { does: string; setup: string }> = {
-  wazuh: { does: 'Pushes alerts into ARES as events (Phase 3).', setup: 'Set WAZUH_WEBHOOK_TOKEN, then follow docs/runbooks/wazuh.md' },
+  wazuh: { does: 'Pushes alerts into ARES as events.', setup: 'Set WAZUH_WEBHOOK_TOKEN, then follow docs/runbooks/wazuh.md' },
   virustotal: CTI,
   otx: CTI,
   abuseipdb: CTI,
@@ -33,7 +33,7 @@ export function Integrations() {
       <PageHeader title="Integrations" subtitle="Connection settings, status and last delivery per integration" />
       {user?.role === 'admin' && <IntelSettings onChanged={load} />}
       <Card title="All integrations">
-        {error && <p role="alert" className="text-danger">{error}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
         {!list && !error && <Loading />}
         {list?.length === 0 && <EmptyState title="No integrations defined" />}
         {list && list.length > 0 && (
@@ -53,11 +53,11 @@ export function Integrations() {
                         <span className="flex items-center gap-2"><StatusDot ok={on && i.last_event_at ? true : null} />{INTEGRATION_LABEL[i.name] ?? i.name}</span>
                       </td>
                       <td className={table.td}><Badge tone={on ? 'signal' : 'neutral'}>{i.status.replace('_', ' ')}</Badge></td>
-                      <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>
+                      <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>
                         {i.last_event_at ? when(i.last_event_at) : !pushes ? 'n/a (ARES calls it)' : on ? 'Waiting for the first event' : '—'}
                       </td>
-                      <td className={`${table.td} text-muted`}>
-                        {role ? (on ? role.does : role.setup) : 'Planned for a later phase'}
+                      <td className={`${table.td} text-ink-2`}>
+                        {role ? (on ? role.does : role.setup) : '—'}
                       </td>
                     </tr>
                   )

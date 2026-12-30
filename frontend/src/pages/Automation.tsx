@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
-import { Badge, Card, DryRun, EmptyState, Loading, PageHeader, table } from '../ui'
+import { Badge, Card, DryRun, EmptyState, Loading, PageHeader, table, ErrorNote } from '../ui'
 import { ActionsTable, type ResponseAction } from './Response'
 
 type Playbook = { id: string; name: string; action: string; modes: string[]; description: string }
@@ -27,7 +27,7 @@ export function Playbooks() {
   return (
     <div className="space-y-4">
       <PageHeader title="Playbooks" subtitle="Response playbooks ARES can run. Request a run from an incident." />
-      {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card flush>
         {!items ? (
           !listError && <Loading />
@@ -64,7 +64,7 @@ export function WorkflowExecutions() {
   return (
     <div className="space-y-4">
       <PageHeader title="Workflow Executions" subtitle="Playbook runs that executed, with their verification and rollback" />
-      {error && <p role="alert" className="text-state-fail">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card title={actions ? `Executed (${ran.length})` : 'Executed'}>
         {!actions ? (
           !error && <Loading />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { Button, Card, field } from '../ui'
+import { Button, Card, field, ErrorNote } from '../ui'
 import type { Integration } from '../soc'
 
 /** TheHive, Cortex and Shuffle on one incident. Each result lands on the timeline. */
@@ -34,7 +34,7 @@ export function IncidentConnectors({ id, ips, canWrite, onChanged }: { id: strin
   return (
     <Card title="Connectors">
       <p className="mb-3 text-xs text-ink-3">Sends incident context out of ARES. None of these runs a response action.</p>
-      {error && <p role="alert" className="mb-2 text-state-fail">{error}</p>}
+      {error && <ErrorNote className="mb-2">{error}</ErrorNote>}
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={off('thehive')} title={hint('thehive')} onClick={() => send('thehive')}>
           {busy === 'thehive' ? 'Exporting…' : 'Export to TheHive'}

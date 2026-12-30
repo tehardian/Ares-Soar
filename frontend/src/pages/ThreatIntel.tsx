@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, EmptyState, Loading, PageHeader, field, table } from '../ui'
+import { Badge, Button, Card, EmptyState, Loading, PageHeader, field, table, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, VERDICT_TONE, when, type IntelResult } from '../soc'
 
 const STATUS_TEXT: Record<string, string> = { rate_limited: 'rate limited', not_configured: 'not configured', disabled: 'disabled', error: 'error' }
@@ -37,8 +37,8 @@ export function IntelTable({ results }: { results: IntelResult[] }) {
             <tr key={r.provider} className={table.tr}>
               <td className={`${table.td} font-medium`}>{INTEGRATION_LABEL[r.provider] ?? r.provider}</td>
               <td className={table.td}><Verdict r={r} /></td>
-              <td className={`${table.td} text-muted`}>{r.status === 'ok' ? summaryText(r.summary) : r.error ?? ''}</td>
-              <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>
+              <td className={`${table.td} text-ink-2`}>{r.status === 'ok' ? summaryText(r.summary) : r.error ?? ''}</td>
+              <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>
                 {r.looked_up_at ? `${when(r.looked_up_at)}${r.cached ? ' (cached)' : ''}` : '—'}
               </td>
             </tr>
@@ -102,13 +102,13 @@ export function ThreatIntel() {
             <input className={field} placeholder="Public IPv4 or IPv6 address" value={ip} onChange={(e) => setIp(e.target.value)} required aria-label="IP address" />
             <Button variant="primary" type="submit" disabled={busy}>Look up</Button>
           </form>
-          <p className="mt-2 text-xs text-muted">Private, lab and reserved addresses are never sent to providers. Results are cached for 24 hours.</p>
-          {error && <p role="alert" className="mt-2 text-danger">{error}</p>}
-          {result && <div className="mt-4"><p className="mb-2 font-mono text-xs text-muted">{result.ip}</p><IntelTable results={result.results} /></div>}
+          <p className="mt-2 text-xs text-ink-2">Private, lab and reserved addresses are never sent to providers. Results are cached for 24 hours.</p>
+          {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
+          {result && <div className="mt-4"><p className="mb-2 font-mono text-xs text-ink-2">{result.ip}</p><IntelTable results={result.results} /></div>}
         </Card>
       )}
       <Card title="Lookup history">
-        {loadError && <p role="alert" className="text-danger">{loadError}</p>}
+        {loadError && <ErrorNote>{loadError}</ErrorNote>}
         {!loaded && <Loading />}
         {loaded && !loadError && rows.length === 0 && <EmptyState title="No lookups yet" hint="Look up an IP here or enrich an incident." />}
         {rows.length > 0 && (
@@ -118,11 +118,11 @@ export function ThreatIntel() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className={table.tr}>
-                    <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{r.looked_up_at && when(r.looked_up_at)}</td>
+                    <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{r.looked_up_at && when(r.looked_up_at)}</td>
                     <td className={`${table.td} font-mono text-xs`}>{r.ip}</td>
                     <td className={table.td}>{INTEGRATION_LABEL[r.provider] ?? r.provider}</td>
                     <td className={table.td}><Verdict r={r} /></td>
-                    <td className={`${table.td} text-muted`}>{r.status === 'ok' ? summaryText(r.summary) : r.error ?? ''}</td>
+                    <td className={`${table.td} text-ink-2`}>{r.status === 'ok' ? summaryText(r.summary) : r.error ?? ''}</td>
                   </tr>
                 ))}
               </tbody>

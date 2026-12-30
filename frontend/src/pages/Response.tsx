@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { ApiError, api } from '../api'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, DryRun, EmptyState, Loading, PageHeader, field, table, type Tone } from '../ui'
+import { Badge, Button, Card, DryRun, EmptyState, Loading, PageHeader, field, table, type Tone, ErrorNote } from '../ui'
 import { incNo, when } from '../soc'
 
 type Check = { name: string; passed: boolean; detail: string }
@@ -53,22 +53,22 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
 
   return (
     <>
-      {error && <p role="alert" className="mb-2 text-danger">{error}</p>}
+      {error && <ErrorNote className="mb-2">{error}</ErrorNote>}
       <div className={table.wrap}>
         <table className={table.table}>
           <thead><tr>{['Requested', ...(showIncident ? ['Incident'] : []), 'Action', 'Status', ''].map((h) => <th key={h} className={table.th}>{h}</th>)}</tr></thead>
           <tbody>
             {items.map((a) => (
               <tr key={a.id} className={table.tr}>
-                <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">by {a.requested_by_username}</span></td>
+                <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">by {a.requested_by_username}</span></td>
                 {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-action-text hover:underline">{incNo(a.incident_number)}</Link></td>}
                 <td className={`${table.td} max-w-64`}>
                   <span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">block {a.target}</span><DryRun /></span>
-                  {a.result.would_run && <p className="mt-0.5 truncate font-mono text-xs text-muted" title={a.result.would_run}>would run: {a.result.would_run}</p>}
+                  {a.result.would_run && <p className="mt-0.5 truncate font-mono text-xs text-ink-2" title={a.result.would_run}>would run: {a.result.would_run}</p>}
                 </td>
                 <td className={table.td}>
                   <Badge tone={STATUS_TONE[a.status] ?? 'neutral'}>{a.status.replace('_', ' ')}</Badge>
-                  <div className="text-xs text-muted">
+                  <div className="text-xs text-ink-2">
                     {a.verification.passed !== undefined && <p>verification {a.verification.passed ? 'passed' : 'FAILED'}</p>}
                     {a.decided_by_username && <p>{a.status === 'rejected' ? 'rejected' : 'approved'} by {a.decided_by_username}</p>}
                     {a.rolled_back_by_username && <p>rolled back by {a.rolled_back_by_username}</p>}
@@ -130,7 +130,7 @@ export function IncidentResponse({ id, ips, canWrite, version, onChanged }: { id
         </form>
       )}
       <div className="mb-3"><DryRun>Nothing outside ARES changes. Requires an allowlisted target and approval by a second admin; the result is verified before it counts.</DryRun></div>
-      {error && <p role="alert" className="mb-2 text-danger">{error}</p>}
+      {error && <ErrorNote className="mb-2">{error}</ErrorNote>}
       {!items && !error && <Loading />}
       {items && items.length === 0 && <EmptyState title="No response actions" />}
       {items && items.length > 0 && <ActionsTable items={items} onChanged={onChanged} />}
@@ -168,7 +168,7 @@ export function ResponseCenter() {
   return (
     <div className="space-y-4">
       <PageHeader title="Response Center" subtitle="Policy-checked, approved and verified response actions (dry run)" />
-      {error && <p role="alert" className="text-danger">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
       <Card title={actions ? `Awaiting approval (${pending.length})` : 'Awaiting approval'}>
         {!actions ? !error && <Loading /> : pending.length === 0 ? <EmptyState title="Nothing awaiting approval" /> : <ActionsTable items={pending} onChanged={load} showIncident />}
       </Card>
@@ -182,7 +182,7 @@ export function ResponseCenter() {
         )}
       </Card>
       <Card title="Target allowlist">
-        <p className="mb-3 text-xs text-muted">A response may only target addresses inside these ranges. IPv4 /16 or narrower, IPv6 /48 or narrower.</p>
+        <p className="mb-3 text-xs text-ink-2">A response may only target addresses inside these ranges. IPv4 /16 or narrower, IPv6 /48 or narrower.</p>
         {user?.role === 'admin' && (
           <form
             className="mb-3 flex gap-2"
@@ -206,8 +206,8 @@ export function ResponseCenter() {
                 {allow.map((l) => (
                   <tr key={l.id} className={table.tr}>
                     <td className={`${table.td} font-mono text-xs`}>{l.target}</td>
-                    <td className={`${table.td} text-muted`}>{l.note}</td>
-                    <td className={`${table.td} text-muted`}>{l.created_by_username}, {when(l.created_at)}</td>
+                    <td className={`${table.td} text-ink-2`}>{l.note}</td>
+                    <td className={`${table.td} text-ink-2`}>{l.created_by_username}, {when(l.created_at)}</td>
                     <td className={`${table.td} text-right`}>
                       {user?.role === 'admin' && (
                         <Button variant="ghost" aria-label={`Remove ${l.target}`} onClick={() => window.confirm(`Remove ${l.target} from the allowlist? Requests for targets in this range will be denied unless another entry covers them.`) && call(() => api(`/api/response/allowlist/${l.id}`, { method: 'DELETE' }))}>

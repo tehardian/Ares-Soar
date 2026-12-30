@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { ApiError } from '../api'
 import { useAuth } from '../auth'
-import { Button, field, label } from '../ui'
+import { Button, field, label, ErrorNote } from '../ui'
 
 export function Login() {
   const { user, login } = useAuth()
@@ -46,11 +46,7 @@ export function Login() {
           <span className={label}>Password</span>
           <input className={field} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
-        {error && (
-          <div role="alert" className="rounded-1 border border-state-fail/40 bg-sev-critical-tint px-3 py-2 text-state-fail">
-            {error}
-          </div>
-        )}
+        {error && <ErrorNote>{error}</ErrorNote>}
         <Button variant="primary" className="w-full" disabled={busy}>
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
           Sign in
