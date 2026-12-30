@@ -646,3 +646,53 @@ async fn silence_about_one_address_is_not_harmless() {
     );
     clean(&l.st).await;
 }
+
+#[tokio::test]
+async fn the_ai_drafts_a_playbook_and_saves_nothing() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let uri = "/api/playbooks/draft";
+    let marker = Uuid::new_v4().to_string();
+    let ask = json!({ "request": marker, "lang": "id" });
+    let (_, _, ro) = session_for(&l.app, &l.st, "read_only").await;
+    for c in [&l.analyst, &ro] {
+        assert_eq!(
+            l.call("POST", c, uri, ask.clone()).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    for bad in [String::new(), "x".repeat(1001)] {
+        let (s, _) = l
+            .call("POST", &l.admin, uri, json!({ "request": bad }))
+            .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(l.asked(), 0);
+
+    let q = "SELECT count(*) FROM playbooks WHERE $1 <> ''";
+    let before = l.count(q, "x").await;
+    let steps = json!([severity("high"), block("chosen")]);
+    l.says(&json!({ "name": "n", "description": "d", "steps": steps, "note": "" }).to_string());
+    let d = l.ok("POST", &l.admin, uri, ask.clone()).await;
+    assert_eq!(d["steps"], steps);
+    let bad = json!({ "name": "n", "description": "d", "steps": [{ "type": "run_command" }], "note": "" });
+    l.says(&bad.to_string());
+    let (s, b) = l.call("POST", &l.admin, uri, ask).await;
+    assert_eq!(s, StatusCode::BAD_GATEWAY, "{b}");
+    assert_eq!(l.count(q, "x").await, before);
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT action, outcome FROM audit_log WHERE details->>'request' = $1 ORDER BY id",
+    )
+    .bind(&marker)
+    .fetch_all(&l.st.db)
+    .await
+    .unwrap();
+    let row = |a: &str, o: &str| (a.to_string(), o.to_string());
+    let asked = row("ai_playbook_requested", "success");
+    let drafted = |o| row("ai_playbook_drafted", o);
+    assert_eq!(
+        rows,
+        [asked.clone(), drafted("success"), asked, drafted("failure")]
+    );
+    clean(&l.st).await;
+}

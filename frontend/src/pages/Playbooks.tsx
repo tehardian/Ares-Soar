@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { api } from '../api'
 import { lang, tr, trServer, trState, type Key } from '../i18n'
 import { useAuth } from '../auth'
+import { errText } from './Response'
 import { Badge, Button, Card, DryRun, EmptyState, ErrorNote, Heads, Loading, PageHeader, field, label, table, type Tone } from '../ui'
 import { SEVERITIES, incNo, when } from '../soc'
 
@@ -43,7 +44,7 @@ const NEW_STEP: Record<StepType, Step> = {
   block_ip: { type: 'block_ip', target: 'chosen' },
 }
 const EXAMPLE: Step[] = [
-  { type: 'enrich' }, { type: 'condition', field: 'verdict', at_least: 'suspicious' }, { type: 'ai_summary' }, { type: 'block_ip', target: 'chosen' },
+  { type: 'condition', field: 'severity', at_least: 'high' }, { type: 'enrich' }, { type: 'ai_summary' }, { type: 'block_ip', target: 'chosen' },
 ]
 const VERDICTS = ['suspicious', 'malicious']
 
@@ -74,7 +75,49 @@ const usePlaybooks = () => {
 
 // ---------- playbooks page ----------
 
-type Draft = Pick<Playbook, 'name' | 'description' | 'steps' | 'enabled'> & { id?: string }
+type Draft = Pick<Playbook, 'name' | 'description' | 'steps' | 'enabled'> & { id?: string; ai?: { note: string } }
+
+/** An admin's words in, a filled editor out. Nothing is saved until the admin does it. */
+function AskAi({ service, onDraft, onClose }: { service: Service; onDraft: (d: Draft) => void; onClose: () => void }) {
+  const [request, setRequest] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+
+  async function ask(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    setNote('')
+    try {
+      const r = await api<Pick<Playbook, 'name' | 'description' | 'steps'> & { note: string }>('/api/playbooks/draft', { method: 'POST', body: JSON.stringify({ request, lang }) })
+      if (r.steps.length) return onDraft({ name: r.name, description: r.description, steps: r.steps, enabled: true, ai: { note: r.note } })
+      setNote(r.note)
+    } catch (err) {
+      setError(errText(err))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Card title={tr('Create with AI')}>
+      <form onSubmit={ask} className="space-y-3">
+        <label className="block"><span className={label}>{tr('What should the playbook do?')}</span>
+          <textarea className={field} rows={3} value={request} maxLength={1000} required autoFocus disabled={busy} onChange={(e) => setRequest(e.target.value)} placeholder={tr('Example: if the incident is severe, write a summary, then request a block of its IP')} />
+        </label>
+        {service.ready
+          ? <p className="text-xs break-words text-ink-2">{tr('Sends only this text to {to}, never incident data. You check the steps before saving.', { to: service.to.join(', ') })}</p>
+          : <p className="text-state-fail">{tr('AI analyst not configured')}</p>}
+        {note && <p role="status" className="rounded-1 border border-dashed border-line-2 p-2 whitespace-pre-wrap break-words">{tr('The AI found no fitting steps')}: {note}</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex gap-2">
+          <Button variant="primary" type="submit" disabled={busy || !service.ready || !request.trim()}><Sparkles aria-hidden /> {busy ? tr('Working…') : tr('Draft the steps')}</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>{tr('Cancel')}</Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
 
 function Editor({ draft, onDone }: { draft: Draft; onDone: (saved: boolean) => void }) {
   const [d, setD] = useState(draft)
@@ -105,6 +148,12 @@ function Editor({ draft, onDone }: { draft: Draft; onDone: (saved: boolean) => v
   return (
     <Card title={d.id ? tr('Edit playbook') : tr('New playbook')}>
       <form onSubmit={save} className="space-y-4">
+        {d.ai && (
+          <div className="rounded-1 border border-dashed border-line-2 p-2">
+            <p className="flex flex-wrap items-center gap-2"><Badge tone="warn">{tr('AI draft · not saved')}</Badge> {tr('Check each step, change what is wrong, then save.')}</p>
+            {d.ai.note && <p className="mt-1 whitespace-pre-wrap break-words text-ink-2">{tr('Not covered')}: {d.ai.note}</p>}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <label><span className={label}>{tr('Name')}</span><input className={field} value={d.name} maxLength={80} required autoFocus onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
           <label><span className={label}>{tr('Description')}</span><input className={field} value={d.description} maxLength={500} onChange={(e) => setD({ ...d, description: e.target.value })} /></label>
@@ -168,6 +217,7 @@ export function Playbooks() {
   const { user } = useAuth()
   const { data, error, load } = usePlaybooks()
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [asking, setAsking] = useState(false)
   const [actError, setActError] = useState('')
   const admin = user?.role === 'admin'
   const blank: Draft = { name: '', description: '', steps: [], enabled: true }
@@ -189,14 +239,17 @@ export function Playbooks() {
       <PageHeader
         title={tr('Playbooks')}
         subtitle={tr('Steps ARES carries out in order on an incident. Start one from the incident page.')}
-        actions={admin && !draft && (
+        actions={admin && !draft && !asking && (
           <>
+            {data && <Button onClick={() => setAsking(true)}><Sparkles aria-hidden /> {tr('Create with AI')}</Button>}
             <Button onClick={() => setDraft(example)}>{tr('Start from the example')}</Button>
             <Button variant="primary" onClick={() => setDraft(blank)}><Plus aria-hidden /> {tr('New playbook')}</Button>
           </>
         )}
       />
       {(error || actError) && <ErrorNote>{error || actError}</ErrorNote>}
+      {user && !admin && <p className="text-ink-2">{tr('Only admins create and change playbooks. You are signed in as {name}.', { name: user.username })}</p>}
+      {asking && data && <AskAi service={data.services.ai} onClose={() => setAsking(false)} onDraft={(d) => { setAsking(false); setDraft(d) }} />}
       {draft && <Editor key={draft.id ?? draft.name} draft={draft} onDone={(saved) => { setDraft(null); if (saved) load() }} />}
       <Card flush>
         {!data ? (
@@ -222,7 +275,7 @@ export function Playbooks() {
                     <td className={`${table.td} text-right align-top whitespace-nowrap`}>
                       {admin && (
                         <>
-                          <Button variant="ghost" onClick={() => { setDraft(p); window.scrollTo(0, 0) }}>{tr('Edit')}</Button>
+                          <Button variant="ghost" onClick={() => { setAsking(false); setDraft(p); window.scrollTo(0, 0) }}>{tr('Edit')}</Button>
                           <Button variant="ghost" onClick={() => archive(p)}>{tr('Archive')}</Button>
                         </>
                       )}

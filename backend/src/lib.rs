@@ -18,6 +18,7 @@ pub mod inventory;
 pub mod llm;
 pub mod llm_profiles;
 pub mod metrics;
+pub mod playbook_draft;
 pub mod playbook_runner;
 pub mod playbooks;
 pub mod proposals;

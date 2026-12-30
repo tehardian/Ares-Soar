@@ -83,6 +83,7 @@ pub fn router(state: AppState) -> Router {
         .merge(
             crate::summary::router()
                 .merge(crate::proposals::router())
+                .merge(crate::playbook_draft::router())
                 .merge(crate::llm_profiles::test_router())
                 .layer(RequestBodyLimitLayer::new(64 * 1024))
                 .layer(TimeoutLayer::with_status_code(

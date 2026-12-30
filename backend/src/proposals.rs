@@ -90,15 +90,18 @@ fn addresses(e: &Ev) -> impl Iterator<Item = IpAddr> {
         .filter_map(|s| s.parse().ok())
 }
 
+/// The JSON in a model answer: models often wrap it in one code fence even when told not to.
+pub(crate) fn unfence(text: &str) -> &str {
+    let t = text.trim();
+    t.strip_prefix("```")
+        .and_then(|t| t.strip_suffix("```"))
+        .map_or(t, |t| t.strip_prefix("json").unwrap_or(t))
+        .trim()
+}
+
 /// Checks a model answer against what was sent. The error is safe to show: it never quotes the answer.
 fn judge(text: &str, candidates: &[IpAddr], events: &[Ev]) -> Result<Verdict, &'static str> {
-    let t = text.trim();
-    // Models often wrap JSON in one code fence even when told not to.
-    let t = t
-        .strip_prefix("```")
-        .and_then(|t| t.strip_suffix("```"))
-        .map_or(t, |t| t.strip_prefix("json").unwrap_or(t));
-    let a: Answer = serde_json::from_str(t.trim())
+    let a: Answer = serde_json::from_str(unfence(text))
         .map_err(|_| "the model's answer was not in the required format")?;
     let reason = a.reason.trim();
     if !(1..=1000).contains(&reason.chars().count())

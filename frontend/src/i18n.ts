@@ -262,6 +262,18 @@ const ID = {
   'Look up an IP here or enrich an incident.': 'Periksa IP di sini atau perkaya sebuah insiden.',
 
   // Playbooks and response
+  'Create with AI': 'Buat dengan AI',
+  'What should the playbook do?': 'Apa yang harus dilakukan playbook ini?',
+  'Example: if the incident is severe, write a summary, then request a block of its IP': 'Contoh: kalau insidennya parah, buat ringkasan lalu ajukan blokir IP-nya',
+  'Sends only this text to {to}, never incident data. You check the steps before saving.': 'Hanya mengirim teks ini ke {to}, bukan data insiden. Anda memeriksa langkahnya sebelum menyimpan.',
+  'The AI found no fitting steps': 'AI tidak menemukan langkah yang cocok',
+  'Draft the steps': 'Susun langkahnya',
+  'AI draft · not saved': 'Draf AI · belum disimpan',
+  'Check each step, change what is wrong, then save.': 'Periksa setiap langkah, ubah yang salah, lalu simpan.',
+  'Not covered': 'Tidak tercakup',
+  'Only admins create and change playbooks. You are signed in as {name}.': 'Hanya admin yang bisa membuat dan mengubah playbook. Anda masuk sebagai {name}.',
+  'the model gave neither steps nor a reason': 'model tidak memberi langkah maupun alasan',
+  "the model's steps break the playbook rules": 'langkah dari model melanggar aturan playbook',
   'Look up IPs in threat intel': 'Periksa IP di intelijen ancaman',
   'Continue only if…': 'Lanjut hanya jika…',
   'Write an AI summary': 'Tulis ringkasan AI',

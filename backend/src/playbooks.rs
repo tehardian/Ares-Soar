@@ -68,7 +68,7 @@ pub enum Step {
     BlockIp { target: TargetFrom },
 }
 
-fn check_steps(steps: &[Step]) -> Result<(), AppError> {
+pub(crate) fn check_steps(steps: &[Step]) -> Result<(), AppError> {
     let bad = |m: &str| Err(AppError::BadRequest(m.into()));
     if !(1..=MAX_STEPS).contains(&steps.len()) {
         return bad("a playbook needs 1 to 10 steps");
