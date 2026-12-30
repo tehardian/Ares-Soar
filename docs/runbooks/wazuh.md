@@ -50,6 +50,11 @@ systemctl restart wazuh-manager   # or: /var/ossec/bin/wazuh-control restart
   - `HTTP 503`: ARES has no token configured, or Wazuh is switched off on the Integrations page.
   - `unreachable`: the backend is down or the URL is wrong.
 
+## 4. Automatic incidents (optional)
+Integrations → **Automatic incidents**. The card shows how many incidents the alerts of the last 24 hours would have made with the chosen settings. Switch it on once that number looks reasonable. Alerts sorted into no incident because of the hourly limit are marked in Live Monitoring.
+
+Switching it off stops new incidents at once; existing ones stay.
+
 ## Field mapping
 See `docs/superpowers/specs/2026-12-07-phase3-wazuh-design.md`. The full alert is kept in the event's `raw` field.
 

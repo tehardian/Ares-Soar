@@ -9,6 +9,7 @@ Plan and scope: [project.md](project.md).
 | 1 Foundation | Rust/Axum API with server-side sessions, roles `admin` / `analyst` / `read_only`, an append-only audit log, PostgreSQL + Redis, and the React SOC shell |
 | 2 Core SOC | Normalized events, the incident lifecycle and timeline, comments, assignment, and the integration status page |
 | 3 Wazuh | Push ingestion through the `custom-ares` forwarder (see [docs/runbooks/wazuh.md](docs/runbooks/wazuh.md)) |
+| Automatic incidents | Off until an admin switches it on. Serious Wazuh alerts open an incident, and later alerts with the same host and source IP (or host and rule) join it. An hourly limit, a preview over the last 24 hours, and respect for incidents marked false positive keep it quiet. It never requests a response |
 | 4 Intelligence | IP enrichment (VirusTotal, OTX, AbuseIPDB), ATT&CK mapping, explainable risk, and related events |
 | 5 Response | Dry-run `block-ip` playbook: policy check, target allowlist, approval by a second admin, verification, and rollback |
 | AI proposals | On request, the active AI model may propose one dry-run block for an allowlisted IP on the incident, with its reason and cited events. It waits for a second person like any other request; the AI cannot approve. On an incident marked false positive or benign, neither the AI nor a playbook can get a block; only a request made by hand |

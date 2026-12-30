@@ -65,6 +65,11 @@ export function Overview() {
             <Metric value={metrics ? show(metrics.mttd_seconds) : null} source={metrics ? src('MTTD', metrics.mttd_seconds) : missing(metrics)} />
             <Metric value={metrics ? show(metrics.mttr_seconds) : null} source={metrics ? src('MTTR', metrics.mttr_seconds) : missing(metrics)} />
           </div>
+          {!!metrics?.mttd_auto_seconds.n && (
+            <p className="mt-2 text-xs text-ink-2">
+              {src(tr('MTTD of automatic incidents: {time}', { time: show(metrics.mttd_auto_seconds) ?? '—' }), metrics.mttd_auto_seconds)}
+            </p>
+          )}
         </Card>
         <Card title={tr('Response quality')} className="sm:col-span-2 xl:col-span-4">
           <div className="grid gap-4 sm:grid-cols-3">

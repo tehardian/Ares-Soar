@@ -1,6 +1,6 @@
 # Automatic Incidents from Wazuh Alerts: Design
 
-Date: 2026-12-31. Status: waiting for the owner's approval. No code is written yet.
+Date: 2026-12-31. Status: approved 2026-12-31.
 
 ## Intent
 A serious Wazuh alert becomes an incident without anyone opening Live Monitoring, and repeated alerts of one attack end up in one incident. This is the base for starting playbooks automatically, which is a later design.
@@ -15,7 +15,7 @@ Today every alert is stored as an event, and a person creates the incident and l
 ## Approaches considered
 | Approach | Trade-off |
 |---|---|
-| **Background worker over stored alerts (chosen)** | The alert is stored first and sorted within seconds. A crash or error loses nothing: unsorted alerts are picked up again. Needs one more column on events. |
+| **Background worker over stored alerts (chosen)** | The alert is stored first and sorted within seconds. A crash or error loses nothing: unsorted alerts are picked up again. Needs one more table, because events are append-only. |
 | Inside the webhook request | Slightly faster, but an error either loses the alert or makes Wazuh wait. |
 | Let Wazuh decide which alerts to send as incidents | Rules live in a Wazuh file instead of the UI, and grouping is not possible there. |
 
@@ -52,7 +52,7 @@ Before switching it on, the page shows what these settings would have done with 
 - Lists show an "automatic" badge. MTTD is measured separately for automatic and manual incidents, because the automatic one is a few seconds by design.
 
 ## Changes
-- Migration: a settings table, sorting state on `events`, `created_by` and `linked_by` may be empty (empty means ARES), an alert counter on `incidents`.
+- Migration: a settings table, a table with what became of each alert (also the source of the "not linked" count), `created_by` and `linked_by` may be empty (empty means ARES).
 - API: `GET`/`PUT /api/settings/auto-incidents` (admins write, everyone reads) and `GET /api/settings/auto-incidents/preview`.
 - UI: a card next to Wazuh on the Integrations page, the badge, the limit warning.
 

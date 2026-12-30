@@ -5,6 +5,7 @@ import { api } from '../api'
 import { tr, trServer } from '../i18n'
 import { useAuth } from '../auth'
 import { Badge, Button, Card, EmptyState, Heads, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
+import type { AutoIncidentState } from './AutoIncidents'
 import { SEVERITIES, STATUSES, STATUS_TONE, incNo, qs, when, type Incident, type Page, type Severity } from '../soc'
 
 export function Incidents() {
@@ -16,6 +17,11 @@ export function Incidents() {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
+  const [limited, setLimited] = useState(0)
+
+  useEffect(() => {
+    api<AutoIncidentState>('/api/settings/auto-incidents').then((a) => setLimited(a.limited_last_hour)).catch(() => {})
+  }, [])
 
   const load = useCallback(
     async (before: string | null) => {
@@ -52,6 +58,11 @@ export function Incidents() {
         )}
       />
       {creating && <CreateIncident onDone={() => { setCreating(false); load(null) }} />}
+      {limited > 0 && (
+        <p role="status" className="mb-4 rounded-1 bg-sev-medium-tint px-3 py-2 text-xs text-sev-medium">
+          {tr('Hourly limit reached: {n} alerts of the last hour got no incident. They are marked in Live Monitoring.', { n: limited })}
+        </p>
+      )}
       <Card>
         <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <input className={field} placeholder={tr('Search title…')} value={filters.q} onChange={set('q')} aria-label={tr('Search')} />
@@ -88,6 +99,7 @@ export function Incidents() {
                     <td className={`${table.td} font-mono text-xs text-ink-2`}>{incNo(i.number)}</td>
                     <td className={table.td}>
                       <Link to={`/incidents/${i.id}`} className="font-medium text-ink-1 hover:text-action-text">{i.title}</Link>
+                      {!i.created_by && <> <Badge plain>{tr('automatic')}</Badge></>}
                     </td>
                     <td className={table.td}><SeverityMark level={i.severity} /></td>
                     <td className={table.td}><Badge tone={STATUS_TONE[i.status]}>{trServer(i.status)}</Badge></td>

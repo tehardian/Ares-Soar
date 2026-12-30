@@ -47,9 +47,9 @@ macro_rules! incident_select {
     () => {
         "SELECT i.id, i.number, i.title, i.description, i.severity, i.status, i.confidence,
                 i.assignee_id, a.username::text AS assignee_username,
-                i.created_by, c.username::text AS created_by_username,
+                i.created_by, COALESCE(c.username::text, 'ARES') AS created_by_username,
                 i.created_at, i.updated_at, i.resolved_at, i.disposition
-         FROM incidents i LEFT JOIN users a ON a.id = i.assignee_id JOIN users c ON c.id = i.created_by "
+         FROM incidents i LEFT JOIN users a ON a.id = i.assignee_id LEFT JOIN users c ON c.id = i.created_by "
     };
 }
 
@@ -64,7 +64,8 @@ pub(crate) struct IncidentOut {
     pub(crate) confidence: Option<i16>,
     assignee_id: Option<Uuid>,
     assignee_username: Option<String>,
-    created_by: Uuid,
+    /// None: ARES made it from alerts.
+    created_by: Option<Uuid>,
     created_by_username: String,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -508,8 +509,15 @@ async fn detail(
     .fetch_all(&mut *db)
     .await
     .map_err(db_err)?;
+    let more: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM event_triage WHERE incident_id = $1 AND outcome = 'counted'",
+    )
+    .bind(id)
+    .fetch_one(&mut *db)
+    .await
+    .map_err(db_err)?;
     Ok(Json(
-        json!({ "incident": incident, "events": events, "timeline": timeline }),
+        json!({ "incident": incident, "events": events, "more_events": more, "timeline": timeline }),
     ))
 }
 

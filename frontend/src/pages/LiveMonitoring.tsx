@@ -4,7 +4,7 @@ import { ChevronDown, Siren } from 'lucide-react'
 import { api } from '../api'
 import { tr, trServer } from '../i18n'
 import { useAuth } from '../auth'
-import { Button, Card, EmptyState, Heads, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
+import { Badge, Button, Card, EmptyState, Heads, Loading, PageHeader, SeverityMark, field, table, ErrorNote } from '../ui'
 import { qs, when, type EventRow, type Page } from '../soc'
 import { CreateIncident } from './Incidents'
 
@@ -17,6 +17,7 @@ export function LiveMonitoring() {
   const [source, setSource] = useState('')
   const [severity, setSeverity] = useState('')
   const [rows, setRows] = useState<EventRow[]>([])
+  const [limited, setLimited] = useState<Set<string>>(new Set())
   const [next, setNext] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
@@ -27,9 +28,10 @@ export function LiveMonitoring() {
   const load = useCallback(
     async (before: string | null) => {
       try {
-        const p = await api<Page<EventRow>>(`/api/events${qs({ source, severity, before })}`)
+        const p = await api<Page<EventRow> & { limited: string[] }>(`/api/events${qs({ source, severity, before })}`)
         viewingOlder.current = before !== null
         setRows((r) => (before ? [...r, ...p.items] : p.items))
+        setLimited((l) => new Set([...(before ? l : []), ...p.limited]))
         setNext(p.next_before)
         setError('')
       } catch (e) {
@@ -114,7 +116,7 @@ export function LiveMonitoring() {
                     <td className={`${table.td} font-mono text-xs`}>{e.source}</td>
                     <td className={table.td}><SeverityMark level={e.severity} /></td>
                     <td className={`${table.td} text-ink-2`}>{e.category}</td>
-                    <td className={`${table.td} max-w-2xs truncate`} title={e.title}>{e.title}</td>
+                    <td className={`${table.td} max-w-2xs truncate`} title={e.title}>{limited.has(e.id) && <><Badge tone="warn">{tr('hourly limit')}</Badge> </>}{e.title}</td>
                     <td className={`${table.td} whitespace-nowrap text-ink-2`}>{e.host ?? '—'}</td>
                     <td className={`${table.td} font-mono text-xs text-ink-2`}>{e.src_ip ?? '—'}</td>
                     <td className={`${table.td} text-ink-2`}>{e.username ?? '—'}</td>

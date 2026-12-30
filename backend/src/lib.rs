@@ -3,6 +3,7 @@ pub mod app;
 pub mod audit;
 pub mod audit_routes;
 pub mod auth;
+pub mod auto_incidents;
 pub mod cli;
 pub mod client_ip;
 pub mod config;

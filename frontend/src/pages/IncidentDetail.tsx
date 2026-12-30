@@ -15,13 +15,20 @@ import {
   type EventRow, type Incident, type Severity, type Status, type TimelineEntry,
 } from '../soc'
 
-type Detail = { incident: Incident; events: EventRow[]; timeline: TimelineEntry[] }
+type Detail = { incident: Incident; events: EventRow[]; more_events: number; timeline: TimelineEntry[] }
 
 function describe(t: TimelineEntry) {
   const val = (v: unknown) => (v == null ? '—' : t.kind === 'title_changed' ? String(v) : trState(String(v)))
-  const d = t.data as { old?: unknown; new?: unknown; event_id?: string }
+  const d = t.data as { old?: unknown; new?: unknown; event_id?: string; automatic?: boolean; earlier?: number | null; linked?: number; counted?: number; reasons?: string[] }
   switch (t.kind) {
-    case 'created': return tr('created the incident')
+    case 'created': return d.automatic ? tr('created the incident automatically from an alert') : tr('created the incident')
+    case 'events_linked': {
+      const why = d.reasons?.map((r) => tr(r === 'host_ip' ? 'same host and source IP' : 'same host and rule')).join(', ')
+      return [
+        d.linked ? tr('linked {n} alerts', { n: d.linked }) : '',
+        d.counted ? tr('counted {n} more alerts', { n: d.counted }) : '',
+      ].filter(Boolean).join(', ') + (why ? ` (${why})` : '')
+    }
     case 'comment': return tr('commented')
     case 'enriched': return tr('ran threat-intel enrichment')
     case 'response': return tr('response action')
@@ -83,6 +90,7 @@ export function IncidentDetail() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <SeverityMark level={inc.severity} />
             <Badge tone={STATUS_TONE[inc.status]}>{trServer(inc.status)}</Badge>
+            {!inc.created_by && <Badge plain>{tr('automatic')}</Badge>}
             <span className="text-xs text-ink-2">
               {tr('confidence')} {inc.confidence ?? '—'} · {tr('opened by')} {inc.created_by_username} · {when(inc.created_at)}
             </span>
@@ -124,6 +132,7 @@ export function IncidentDetail() {
                 </table>
               </div>
             )}
+            {d.more_events > 0 && <p className="mt-2 text-xs text-ink-2">{tr('{n} more matching alerts are counted but not listed here.', { n: d.more_events })}</p>}
           </Card>
           <Card
             title={tr('Timeline')}
@@ -141,6 +150,7 @@ export function IncidentDetail() {
                     <span className="font-medium">{t.actor_username}</span> <span className="text-ink-2">{describe(t)}</span>
                     {t.kind === 'ai_summary' && <> <Badge tone="warn">{tr('AI assistance · not evidence')}</Badge></>}
                   </p>
+                  {typeof t.data.earlier === 'number' && <p className="text-ink-2">{tr('Earlier incident with the same alerts: {no}', { no: incNo(t.data.earlier) })}</p>}
                   {t.body && <p className={`mt-1 whitespace-pre-wrap rounded-1 p-2 ${t.kind === 'ai_summary' ? 'border border-dashed border-line-2 bg-surface-1' : 'bg-surface-2'}`}>{t.kind === 'playbook' ? trServer(t.body) : t.body}</p>}
                   <p className="text-xs text-ink-2 tabular-nums">{when(t.at)}</p>
                 </li>

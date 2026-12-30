@@ -4,6 +4,7 @@ import { tr, trState } from '../i18n'
 import { useAuth } from '../auth'
 import { Badge, Card, EmptyState, Heads, Loading, PageHeader, StatusDot, table, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, when, type Integration } from '../soc'
+import { AutoIncidents } from './AutoIncidents'
 import { ConnectorSettings } from './ConnectorSettings'
 import { IntelSettings } from './IntelSettings'
 
@@ -33,7 +34,9 @@ export function Integrations() {
   return (
     <div className="space-y-4">
       <PageHeader title={tr('Integrations')} subtitle={tr('Connection settings, status and last delivery per integration')} />
-      {user?.role === 'admin' && <><ConnectorSettings onChanged={load} /><IntelSettings onChanged={load} /></>}
+      {user?.role === 'admin' && <ConnectorSettings onChanged={load} />}
+      <AutoIncidents />
+      {user?.role === 'admin' && <IntelSettings onChanged={load} />}
       <Card title={tr('All integrations')}>
         {error && <ErrorNote>{error}</ErrorNote>}
         {!list && !error && <Loading />}

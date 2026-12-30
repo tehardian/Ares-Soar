@@ -124,7 +124,8 @@ async fn ingest(
 }
 
 /// Validates and stores an event. A duplicate (source, source_event_id) returns 200 with the stored
-/// event and changes nothing; a new one returns 201. `actor` adds an audit row in the same transaction.
+/// event and changes nothing; a new one returns 201. `actor` adds an audit row in the same transaction;
+/// without one (an integration delivered it) the event is queued for automatic incidents.
 pub async fn store(
     db: &sqlx::PgPool,
     r: &NewEvent,
@@ -185,6 +186,8 @@ pub async fn store(
             },
         )
         .await?;
+    } else {
+        crate::auto_incidents::queue(&mut tx, ev.id).await?;
     }
     tx.commit().await.map_err(db_err)?;
     Ok((StatusCode::CREATED, ev))
@@ -223,7 +226,19 @@ async fn list(
     let next = (items.len() as i64 == limit)
         .then(|| items.last().map(|e| e.id))
         .flatten();
-    Ok(Json(json!({ "items": items, "next_before": next })))
+    // Alerts that got no incident because of the hourly limit and still have none.
+    let ids: Vec<Uuid> = items.iter().map(|e| e.id).collect();
+    let limited: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT t.event_id FROM event_triage t WHERE t.event_id = ANY($1) AND t.outcome = 'limited'
+           AND NOT EXISTS (SELECT 1 FROM incident_events ie WHERE ie.event_id = t.event_id)",
+    )
+    .bind(ids)
+    .fetch_all(&st.db)
+    .await
+    .map_err(db_err)?;
+    Ok(Json(
+        json!({ "items": items, "next_before": next, "limited": limited }),
+    ))
 }
 
 async fn stats(State(st): State<AppState>, _caller: AuthUser) -> Result<Json<Value>, AppError> {

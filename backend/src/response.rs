@@ -218,7 +218,7 @@ fn protected(ip: IpAddr, own: &[IpAddr]) -> bool {
 }
 
 /// Analysts mark an incident with one of these when it needs no response.
-fn dismissed(disposition: Option<&str>) -> bool {
+pub(crate) fn dismissed(disposition: Option<&str>) -> bool {
     matches!(disposition, Some("false_positive" | "benign"))
 }
 

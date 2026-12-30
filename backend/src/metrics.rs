@@ -19,6 +19,8 @@ pub fn router() -> Router<AppState> {
 struct Row {
     mttd_s: Option<f64>,
     mttd_n: i64,
+    auto_s: Option<f64>,
+    auto_n: i64,
     mttr_s: Option<f64>,
     mttr_n: i64,
     executed: i64,
@@ -31,17 +33,20 @@ struct Row {
 
 async fn metrics(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
     let r = sqlx::query_as::<_, Row>(
-        // MTTD: first linked event's occurred_at to the incident's creation.
+        // MTTD: first linked event's occurred_at to the incident's creation; incidents ARES made
+        // by itself are measured apart, because they take seconds by design.
         // MTTR: incident creation to resolved_at.
         // Response success: executed actions whose verification passed (verified or later rolled back).
         "WITH d AS (
-            SELECT i.created_at - min(e.occurred_at) AS gap
+            SELECT i.created_by IS NULL AS auto, i.created_at - min(e.occurred_at) AS gap
             FROM incidents i JOIN incident_events ie ON ie.incident_id = i.id JOIN events e ON e.id = ie.event_id
             GROUP BY i.id
          )
          SELECT
-            (SELECT extract(epoch FROM avg(gap))::float8 FROM d WHERE gap >= interval '0') AS mttd_s,
-            (SELECT count(*) FROM d WHERE gap >= interval '0') AS mttd_n,
+            (SELECT extract(epoch FROM avg(gap))::float8 FROM d WHERE NOT auto AND gap >= interval '0') AS mttd_s,
+            (SELECT count(*) FROM d WHERE NOT auto AND gap >= interval '0') AS mttd_n,
+            (SELECT extract(epoch FROM avg(gap))::float8 FROM d WHERE auto AND gap >= interval '0') AS auto_s,
+            (SELECT count(*) FROM d WHERE auto AND gap >= interval '0') AS auto_n,
             (SELECT extract(epoch FROM avg(resolved_at - created_at))::float8 FROM incidents WHERE resolved_at IS NOT NULL) AS mttr_s,
             (SELECT count(*) FROM incidents WHERE resolved_at IS NOT NULL) AS mttr_n,
             (SELECT count(*) FROM response_actions WHERE executed_at IS NOT NULL) AS executed,
@@ -61,8 +66,11 @@ fn build(r: &Row) -> Value {
     let rate = |num: i64, den: i64| (den > 0).then(|| num as f64 / den as f64);
     json!({
         "mttd_seconds": { "value": r.mttd_s, "n": r.mttd_n,
-            "definition": "first linked event to incident creation",
+            "definition": "first linked event to incident creation, for incidents made by people",
             "reason": (r.mttd_n == 0).then_some("no incidents with linked events") },
+        "mttd_auto_seconds": { "value": r.auto_s, "n": r.auto_n,
+            "definition": "first linked event to incident creation, for automatic incidents",
+            "reason": (r.auto_n == 0).then_some("no automatic incidents") },
         "mttr_seconds": { "value": r.mttr_s, "n": r.mttr_n,
             "definition": "incident creation to resolution",
             "reason": (r.mttr_n == 0).then_some("no resolved incidents") },
@@ -88,6 +96,8 @@ mod tests {
         let v = build(&Row {
             mttd_s: None,
             mttd_n: 0,
+            auto_s: None,
+            auto_n: 0,
             mttr_s: None,
             mttr_n: 0,
             executed: 0,
@@ -109,6 +119,8 @@ mod tests {
         let v = build(&Row {
             mttd_s: Some(60.0),
             mttd_n: 1,
+            auto_s: None,
+            auto_n: 0,
             mttr_s: None,
             mttr_n: 0,
             executed: 4,
