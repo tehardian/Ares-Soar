@@ -96,7 +96,7 @@ export function IncidentDetail() {
       </div>
       {error && <p role="alert" className="text-danger">{error}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-4">
           {inc.description && <Card title="Description"><p className="whitespace-pre-wrap">{inc.description}</p></Card>}
           <Card title="Linked events">
@@ -112,7 +112,7 @@ export function IncidentDetail() {
                         <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>{when(e.occurred_at)}</td>
                         <td className={`${table.td} font-mono text-xs`}>{e.source}</td>
                         <td className={table.td}><SeverityMark level={e.severity} /></td>
-                        <td className={table.td}>{e.title}</td>
+                        <td className={`${table.td} min-w-60`}>{e.title}</td>
                         <td className={`${table.td} text-muted`}>{e.host ?? '—'}</td>
                       </tr>
                     ))}

@@ -37,6 +37,8 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
   const [error, setError] = useState('')
 
   async function act(a: ResponseAction, verb: 'approve' | 'reject' | 'rollback') {
+    if (verb === 'reject' && !window.confirm(`Reject the request to block ${a.target}?`)) return
+    if (verb === 'rollback' && !window.confirm(`Roll back the block of ${a.target}?`)) return
     setBusy(true)
     setError('')
     try {
@@ -203,7 +205,7 @@ export function ResponseCenter() {
                     <td className={`${table.td} text-muted`}>{l.created_by_username}, {when(l.created_at)}</td>
                     <td className={`${table.td} text-right`}>
                       {user?.role === 'admin' && (
-                        <Button variant="ghost" aria-label={`Remove ${l.target}`} onClick={() => call(() => api(`/api/response/allowlist/${l.id}`, { method: 'DELETE' }))}>
+                        <Button variant="ghost" aria-label={`Remove ${l.target}`} onClick={() => window.confirm(`Remove ${l.target} from the allowlist? Requests for targets in this range will be denied unless another entry covers them.`) && call(() => api(`/api/response/allowlist/${l.id}`, { method: 'DELETE' }))}>
                           <Trash2 className="size-4" aria-hidden />
                         </Button>
                       )}

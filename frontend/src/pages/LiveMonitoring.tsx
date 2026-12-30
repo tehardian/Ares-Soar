@@ -107,8 +107,8 @@ export function LiveMonitoring() {
                     <td className={`${table.td} font-mono text-xs`}>{e.source}</td>
                     <td className={table.td}><SeverityMark level={e.severity} /></td>
                     <td className={`${table.td} text-muted`}>{e.category}</td>
-                    <td className={`${table.td} max-w-md truncate`} title={e.title}>{e.title}</td>
-                    <td className={`${table.td} text-muted`}>{e.host ?? '—'}</td>
+                    <td className={`${table.td} max-w-2xs truncate`} title={e.title}>{e.title}</td>
+                    <td className={`${table.td} whitespace-nowrap text-muted`}>{e.host ?? '—'}</td>
                     <td className={`${table.td} font-mono text-xs text-muted`}>{e.src_ip ?? '—'}</td>
                     <td className={`${table.td} text-muted`}>{e.username ?? '—'}</td>
                   </tr>

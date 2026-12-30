@@ -84,14 +84,14 @@ export function Users() {
                     </td>
                     <td className={table.td}>
                       <select className={`${field} w-36 py-1`} aria-label={`Role for ${u.username}`} value={u.role} disabled={self}
-                        onChange={(e) => patch(u.id, { role: e.target.value as Role })}>
+                        onChange={(e) => window.confirm(`Change ${u.username} from ${u.role} to ${e.target.value}?`) && patch(u.id, { role: e.target.value as Role })}>
                         {ROLES.map((r) => <option key={r}>{r}</option>)}
                       </select>
                     </td>
                     <td className={table.td}>
                       <label className="inline-flex cursor-pointer items-center gap-2">
                         <input type="checkbox" className="size-4 accent-brand" aria-label={`Active: ${u.username}`} checked={u.is_active} disabled={self}
-                          onChange={(e) => patch(u.id, { is_active: e.target.checked })} />
+                          onChange={(e) => (e.target.checked || window.confirm(`Disable ${u.username}? They will no longer be able to sign in.`)) && patch(u.id, { is_active: e.target.checked })} />
                         <Badge tone={u.is_active ? "ok" : "neutral"}>{u.is_active ? "active" : "disabled"}</Badge>
                       </label>
                     </td>

@@ -13,13 +13,16 @@ const of = (label: string, m: Measure, unit: string) => (m.value === null ? `${l
 
 const view = (to: string) => <Link to={to} className="text-xs text-action-text hover:underline">View</Link>
 
+/** Why a value is missing: undefined = still loading, null = the request failed. */
+const missing = (v: null | undefined) => (v === undefined ? 'Loading…' : 'Unavailable · request failed')
+
 export function Overview() {
   const ready = useReady()
   const [integrations, setIntegrations] = useState<Integration[] | null>(null)
   const [error, setError] = useState('')
-  const [open, setOpen] = useState<Record<Severity, number> | null>(null)
-  const [events24h, setEvents24h] = useState<number | null>(null)
-  const [metrics, setMetrics] = useState<Metrics | null>(null)
+  const [open, setOpen] = useState<Record<Severity, number> | null>()
+  const [events24h, setEvents24h] = useState<number | null>()
+  const [metrics, setMetrics] = useState<Metrics | null>()
 
   useEffect(() => {
     api<Integration[]>('/api/integrations').then(setIntegrations).catch((e) => setError(e.message))
@@ -44,7 +47,7 @@ export function Overview() {
           </div>
         </Card>
         <Card title="Open incidents" action={view('/incidents')}>
-          <Metric value={openTotal} source={open ? 'Measured · incidents not resolved or closed' : 'Unavailable · stats request failed'} />
+          <Metric value={openTotal ?? null} source={open ? 'Measured · incidents not resolved or closed' : missing(open)} />
           {open && (
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
               {SEVERITIES.map((s) => <SeverityMark key={s} level={s}>{open[s]} {s}</SeverityMark>)}
@@ -52,20 +55,20 @@ export function Overview() {
           )}
         </Card>
         <Card title="Events received (24h)" action={view('/live')}>
-          <Metric value={events24h} source={events24h === null ? 'Unavailable · stats request failed' : 'Measured · all sources, including Wazuh'} />
+          <Metric value={events24h ?? null} source={events24h == null ? missing(events24h) : 'Measured · all sources, including Wazuh'} />
         </Card>
         {/* No fabricated numbers: each value names its sample size, or why there is none. */}
         <Card title="MTTD / MTTR">
           <div className="grid grid-cols-2 gap-4">
-            <Metric value={metrics && show(metrics.mttd_seconds)} source={metrics ? src('MTTD', metrics.mttd_seconds) : 'Unavailable'} />
-            <Metric value={metrics && show(metrics.mttr_seconds)} source={metrics ? src('MTTR', metrics.mttr_seconds) : 'Unavailable'} />
+            <Metric value={metrics ? show(metrics.mttd_seconds) : null} source={metrics ? src('MTTD', metrics.mttd_seconds) : missing(metrics)} />
+            <Metric value={metrics ? show(metrics.mttr_seconds) : null} source={metrics ? src('MTTR', metrics.mttr_seconds) : missing(metrics)} />
           </div>
         </Card>
         <Card title="Response quality" className="sm:col-span-2 xl:col-span-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Metric value={metrics && pct(metrics.response_success_rate)} source={metrics ? of('Response success', metrics.response_success_rate, 'executed actions') : 'Unavailable'} />
-            <Metric value={metrics && pct(metrics.rollback_success_rate)} source={metrics ? of('Rollback success', metrics.rollback_success_rate, 'rollbacks') : 'Unavailable'} />
-            <Metric value={metrics && pct(metrics.false_positive_rate)} source={metrics ? of('False positives', metrics.false_positive_rate, 'dispositioned incidents') : 'Unavailable'} />
+            <Metric value={metrics ? pct(metrics.response_success_rate) : null} source={metrics ? of('Response success', metrics.response_success_rate, 'executed actions') : missing(metrics)} />
+            <Metric value={metrics ? pct(metrics.rollback_success_rate) : null} source={metrics ? of('Rollback success', metrics.rollback_success_rate, 'rollbacks') : missing(metrics)} />
+            <Metric value={metrics ? pct(metrics.false_positive_rate) : null} source={metrics ? of('False positives', metrics.false_positive_rate, 'dispositioned incidents') : missing(metrics)} />
           </div>
         </Card>
       </div>

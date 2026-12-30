@@ -72,8 +72,12 @@
 
 @layer base {
   html {
-    @apply bg-surface-0 text-ink-1 font-sans text-[13px] leading-5 antialiased;
+    @apply bg-surface-0 text-ink-1 font-sans antialiased;
     color-scheme: dark;
+  }
+  /* The 13px base sits on body: on html it would shrink every rem-based size and space. */
+  body {
+    @apply text-[13px] leading-5;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-focus;

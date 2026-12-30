@@ -45,15 +45,15 @@ export function Integrations() {
                 {list.map((i) => {
                   const role = ROLE[i.name]
                   const on = i.status === 'configured'
-                  const cti = role === CTI
+                  const pushes = i.name === 'wazuh' // the others are called by ARES and never send events
                   return (
                     <tr key={i.name} className={table.tr}>
                       <td className={`${table.td} font-medium`}>
-                        <span className="flex items-center gap-2"><StatusDot ok={on ? (cti || i.last_event_at !== null) : null} />{INTEGRATION_LABEL[i.name] ?? i.name}</span>
+                        <span className="flex items-center gap-2"><StatusDot ok={on && i.last_event_at ? true : null} />{INTEGRATION_LABEL[i.name] ?? i.name}</span>
                       </td>
                       <td className={table.td}><Badge tone={on ? 'signal' : 'neutral'}>{i.status.replace('_', ' ')}</Badge></td>
                       <td className={`${table.td} whitespace-nowrap text-muted tabular-nums`}>
-                        {cti ? 'n/a (ARES calls it)' : i.last_event_at ? when(i.last_event_at) : on ? 'Waiting for the first event' : '—'}
+                        {i.last_event_at ? when(i.last_event_at) : !pushes ? 'n/a (ARES calls it)' : on ? 'Waiting for the first event' : '—'}
                       </td>
                       <td className={`${table.td} text-muted`}>
                         {role ? (on ? role.does : role.setup) : 'Planned for a later phase'}
