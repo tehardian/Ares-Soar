@@ -696,3 +696,49 @@ async fn the_ai_drafts_a_playbook_and_saves_nothing() {
     );
     clean(&l.st).await;
 }
+
+#[tokio::test]
+async fn a_dismissed_incident_stops_automated_blocks() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let mark = "UPDATE incidents SET disposition = 'false_positive' WHERE id = $1::uuid";
+    let ip = public_ip(1);
+    l.allow(&ip).await;
+    let inc = l.incident(&ip).await;
+    let pb = l.playbook(json!([severity("low"), block("chosen")])).await;
+    // Marked while the request waits: approval is refused, rejecting still works.
+    let run = l.start(&inc, &pb, Some(&ip)).await;
+    let action = l.drive(&run).await["steps"][1]["action_id"].clone();
+    let uri = format!("/api/response/actions/{}", action.as_str().unwrap());
+    sql(&l.st, mark, &inc).await;
+    let (s, b) = l
+        .call("POST", &l.admin, &format!("{uri}/approve"), json!({}))
+        .await;
+    assert_eq!(
+        (s, &b["error"]),
+        (StatusCode::FORBIDDEN, &json!("policy_denied"))
+    );
+    l.ok("POST", &l.admin, &format!("{uri}/reject"), json!({}))
+        .await;
+    assert_eq!(l.drive(&run).await["status"], "stopped");
+    // Marked before the start.
+    assert_eq!(
+        l.try_start(&inc, &pb, Some(&ip)).await.0,
+        StatusCode::CONFLICT
+    );
+    // Marked between two steps.
+    let other = l.incident(&ip).await;
+    let run = l.start(&other, &pb, Some(&ip)).await;
+    assert!(advance(&l.st).await.unwrap());
+    sql(&l.st, mark, &other).await;
+    let r = l.drive(&run).await;
+    assert_eq!(
+        (states(&r).as_str(), l.actions(&other).await),
+        ("done failed", 0)
+    );
+    // A playbook without a block still runs.
+    let look = l.playbook(json!([{ "type": "enrich" }])).await;
+    let run = l.start(&other, &look, None).await;
+    assert_eq!(l.drive(&run).await["status"], "completed");
+    clean(&l.st).await;
+}

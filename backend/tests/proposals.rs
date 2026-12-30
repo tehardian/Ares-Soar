@@ -360,6 +360,7 @@ async fn policy_is_checked_again_after_the_model_answers() {
     for sql in [
         "DELETE FROM response_allowlist WHERE target = $1::cidr",
         "UPDATE incidents SET status = 'closed' WHERE id = $1::uuid",
+        "UPDATE incidents SET disposition = 'false_positive' WHERE id = $1::uuid",
     ] {
         let ip = public_ip(9);
         l.allow(&ip).await;
@@ -374,6 +375,34 @@ async fn policy_is_checked_again_after_the_model_answers() {
         );
         assert_eq!(l.actions(&inc).await, 0);
         assert_eq!(l.audits(&inc).await[0].0, "denied");
+    }
+    l.done().await;
+}
+
+#[tokio::test]
+async fn a_dismissed_incident_is_blocked_only_by_hand() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    for (i, d) in ["false_positive", "benign"].into_iter().enumerate() {
+        let ip = public_ip(9);
+        l.allow(&ip).await;
+        let inc = l.incident(Some(&ip), "x").await;
+        let uri = format!("/api/incidents/{inc}");
+        let body = json!({ "disposition": d }).to_string();
+        let (s, _, b) = send(&l.app, json_req("PATCH", &uri, Some(&l.analyst), &body)).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        let (s, b) = l.propose(&l.analyst, &inc).await;
+        assert_eq!(s, StatusCode::CONFLICT, "{b}");
+        assert_eq!((l.calls(), l.actions(&inc).await), (0, 0), "{i}");
+        let body = json!({ "playbook": "block-ip", "target": ip });
+        let (s, b) = l.post(&l.analyst, &format!("{uri}/responses"), body).await;
+        assert_eq!(s, StatusCode::CREATED, "{b}");
+        let approve = format!(
+            "/api/response/actions/{}/approve",
+            b["id"].as_str().unwrap()
+        );
+        let (s, b) = l.post(&l.admin, &approve, json!({})).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
     }
     l.done().await;
 }

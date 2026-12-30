@@ -217,15 +217,21 @@ fn protected(ip: IpAddr, own: &[IpAddr]) -> bool {
     special || own.contains(&ip)
 }
 
-/// The request-time checks. Locks the incident row, so call it before locking any action row.
+/// Analysts mark an incident with one of these when it needs no response.
+fn dismissed(disposition: Option<&str>) -> bool {
+    matches!(disposition, Some("false_positive" | "benign"))
+}
+
+/// The request-time checks. `automated`: an AI or a playbook asked, not a person by hand. Locks the incident row, so call it before locking any action row.
 async fn target_checks(
     db: &mut PgConnection,
     st: &AppState,
     incident: Uuid,
     target: IpAddr,
+    automated: bool,
 ) -> Result<Vec<Check>, AppError> {
-    let status: String =
-        sqlx::query_scalar("SELECT status FROM incidents WHERE id = $1 FOR UPDATE")
+    let (status, disposition): (String, Option<String>) =
+        sqlx::query_as("SELECT status, disposition FROM incidents WHERE id = $1 FOR UPDATE")
             .bind(incident)
             .fetch_optional(&mut *db)
             .await
@@ -249,7 +255,7 @@ async fn target_checks(
     .await
     .map_err(db_err)?;
     let protected = protected(target, &st.config.trusted_proxies);
-    Ok(vec![
+    let mut checks = vec![
         check(
             "incident_open",
             status != "closed",
@@ -285,7 +291,16 @@ async fn target_checks(
             true,
             "dry run: nothing outside ARES is changed",
         ),
-    ])
+    ];
+    if automated {
+        let d = disposition.as_deref();
+        checks.push(check(
+            "incident_not_dismissed",
+            !dismissed(d),
+            format!("incident disposition is {}", d.unwrap_or("not set")),
+        ));
+    }
+    Ok(checks)
 }
 
 pub(crate) fn denied(checks: &[Check]) -> Response {
@@ -470,7 +485,7 @@ async fn request(
     )
 }
 
-/// The targets among `ips` that a request would be allowed to name now, or why there are none.
+/// The targets among `ips` that an AI or a playbook may ask to block now, or why there are none.
 /// Changes nothing; `create` checks again.
 pub(crate) async fn eligible(
     st: &AppState,
@@ -480,13 +495,24 @@ pub(crate) async fn eligible(
     let none = |why: &str| Err(AppError::Conflict(why.into()));
     let mut tx = st.db.begin().await.map_err(db_err)?;
     crate::incidents::lock_open(&mut tx, incident).await?;
+    let disposition: Option<String> =
+        sqlx::query_scalar("SELECT disposition FROM incidents WHERE id = $1")
+            .bind(incident)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_err)?;
+    if dismissed(disposition.as_deref()) {
+        return none(
+            "the incident is marked false positive or benign, so only a person can request a block by hand",
+        );
+    }
     if ips.is_empty() {
         return none("no linked event has an IP address, so there is nothing to block");
     }
     let mut listed = false;
     let mut ok = Vec::new();
     for ip in ips {
-        let checks = target_checks(&mut tx, st, incident, *ip).await?;
+        let checks = target_checks(&mut tx, st, incident, *ip, true).await?;
         listed |= checks
             .iter()
             .any(|c| c.name == "target_allowlisted" && c.passed);
@@ -542,7 +568,8 @@ pub(crate) async fn create(
     if !may {
         return Err(AppError::Forbidden);
     }
-    let checks = target_checks(&mut tx, st, incident, target).await?;
+    let automated = ai.is_some() || audit::playbook_run().is_some();
+    let checks = target_checks(&mut tx, st, incident, target, automated).await?;
     if checks.iter().any(|c| !c.passed) {
         drop(tx);
         let details = json!({ "stage": "request", "playbook": PLAYBOOK, "ai": ai.is_some(), "target": target.to_string(), "checks": checks });
@@ -651,8 +678,16 @@ async fn approve(
     caller.require(&[Role::Admin])?;
     len_in("note", &d.note, 0, 500)?;
     let (incident, target) = incident_and_target(&st, id).await?;
+    // Never changes after insert, so reading it unlocked is safe.
+    let automated: bool = sqlx::query_scalar(
+        "SELECT ai_proposal IS NOT NULL OR playbook_run_id IS NOT NULL FROM response_actions WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&st.db)
+    .await
+    .map_err(db_err)?;
     let mut tx = st.db.begin().await.map_err(db_err)?;
-    let mut checks = target_checks(&mut tx, &st, incident, target).await?; // incident lock first
+    let mut checks = target_checks(&mut tx, &st, incident, target, automated).await?; // incident lock first
     let (status, requested_by) = lock_action(&mut tx, id).await?;
     if status != "pending_approval" {
         return Err(AppError::Conflict(format!("action is {status}")));

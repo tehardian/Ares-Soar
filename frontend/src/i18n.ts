@@ -353,6 +353,7 @@ const ID = {
   'this version of ARES does not know this step': 'versi ARES ini tidak mengenal langkah tersebut',
   'some IPs have no intel result from the last 24 hours, so the condition cannot be judged': 'sebagian IP tidak punya hasil intelijen dari 24 jam terakhir, jadi syaratnya tidak bisa dinilai',
   'only the person who started this run can retry it; start a new run instead': 'hanya orang yang memulai playbook ini yang bisa mengulangnya; mulai yang baru saja',
+  'the incident is marked false positive or benign, so only a person can request a block by hand': 'insiden ini ditandai false positive atau tidak berbahaya, jadi blokir hanya bisa diajukan manual oleh orang',
   'only a failed run can be retried': 'hanya playbook yang gagal yang bisa diulang',
   'this run has already ended': 'playbook ini sudah berakhir',
   'the person who started this run may no longer do this': 'orang yang memulai playbook ini tidak lagi punya hak untuk ini',
