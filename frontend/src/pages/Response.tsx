@@ -21,7 +21,7 @@ export type ResponseAction = {
   decided_by_username: string | null; decided_at: string | null; decision_note: string
   executed_at: string | null; result: { would_run?: string }; verification: { passed?: boolean; check?: string }
   rolled_back_by_username: string | null; rolled_back_at: string | null
-  ai_proposal: AiProposal | null
+  ai_proposal: AiProposal | null; playbook_run_id: string | null
 }
 type AllowEntry = { id: number; target: string; note: string; created_by_username: string; created_at: string }
 
@@ -88,7 +88,7 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
               <Fragment key={a.id}>
               {a.ai_proposal && <tr><td className={table.td} colSpan={showIncident ? 5 : 4}><Proposal p={a.ai_proposal} /></td></tr>}
               <tr className={table.tr}>
-                <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">{tr('by {name}', { name: a.requested_by_username })}</span></td>
+                <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">{tr('by {name}', { name: a.requested_by_username })}{a.playbook_run_id && ` · ${tr('from a playbook')}`}</span></td>
                 {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-action-text hover:underline">{incNo(a.incident_number)}</Link></td>}
                 <td className={`${table.td} max-w-64`}>
                   <span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{tr('block')} {a.target}</span><DryRun /></span>

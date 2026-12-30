@@ -33,8 +33,21 @@ pub struct AuditEntry<'a> {
     pub details: serde_json::Value,
 }
 
+tokio::task_local! {
+    /// Set while a playbook step runs: whatever the step does is recorded with its run.
+    pub static PLAYBOOK_RUN: Uuid;
+}
+
+pub fn playbook_run() -> Option<Uuid> {
+    PLAYBOOK_RUN.try_with(|id| *id).ok()
+}
+
 /// Takes a pool or a transaction: write the audit row in the same transaction as the change it records.
 pub async fn record<'c>(db: impl PgExecutor<'c>, e: AuditEntry<'_>) -> Result<(), AppError> {
+    let mut details = e.details;
+    if let (Some(run), Some(d)) = (playbook_run(), details.as_object_mut()) {
+        d.insert("playbook_run_id".into(), run.to_string().into());
+    }
     sqlx::query(
         "INSERT INTO audit_log
            (actor_user_id, actor_username, action, target_type, target_id, outcome, source_ip, details)
@@ -47,7 +60,7 @@ pub async fn record<'c>(db: impl PgExecutor<'c>, e: AuditEntry<'_>) -> Result<()
     .bind(e.target_id)
     .bind(e.outcome.as_str())
     .bind(e.source_ip.map(|ip| ip.to_string()))
-    .bind(e.details)
+    .bind(details)
     .execute(db)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;

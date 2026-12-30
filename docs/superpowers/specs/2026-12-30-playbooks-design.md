@@ -38,9 +38,9 @@ Run statuses: `queued`, `running`, `waiting_approval`, `completed`, `stopped`, `
 ## Rules enforced by the server
 - **Policy, allowlist, four eyes and dry run stay as they are.** The person who starts the run is the requester, so they cannot approve its block. The runner has no way to approve.
 - **The run has the starter's rights, checked again before every step.** If the account is disabled or loses its role, the run fails.
-- **Roles:** admins create, edit, enable and archive playbooks. Admins and analysts start, retry and cancel runs. Read-only users only look.
+- **Roles:** admins create, edit, enable and archive playbooks. Admins and analysts start and cancel runs. Only the person who started a run may retry it: its block request is filed in their name, so anyone else could retry it and then approve it alone (changed after the policy review). Read-only users only look.
 - **Limits:** 1 to 10 steps, at most one `block_ip`, one unfinished run per playbook and incident, open incidents only.
-- **Failure stops the run.** Nothing is skipped silently. A person may retry from the failed step or cancel.
+- **Failure stops the run.** Nothing is skipped silently. The person who started the run may retry from the failed step, while the playbook is still enabled.
 - **Restart:** a step that was in progress when the backend stopped is marked `interrupted` and is **not** repeated automatically, because its data may already have been sent. A person decides whether to retry.
 - **Not configured:** a step whose integration is missing fails with that reason. The start screen warns about it beforehand.
 - **Cancel** stops before the next step. A request already waiting for approval stays in the Response Center until someone decides on it.

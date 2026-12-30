@@ -120,6 +120,8 @@ pub(crate) async fn summarize(
     } = context(&st, id).await?;
 
     let data = json!({ "incident": incident, "timeline": entries, "linked_events": events });
+    // `<` cannot appear inside the data, so log text cannot close the tag early.
+    let data = data.to_string().replace('<', "\\u003c");
     let prompt = format!("<incident_data>\n{data}\n</incident_data>");
     let system = match &target.instructions {
         None => SYSTEM.to_string(),

@@ -8,11 +8,10 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
-use sqlx::types::Json;
 use uuid::Uuid;
 
 use crate::app::AppState;
-use crate::audit::Outcome;
+use crate::audit::{Outcome, PLAYBOOK_RUN};
 use crate::auth::{AuthUser, routes::find_user_by_id};
 use crate::client_ip::ClientIp;
 use crate::error::AppError;
@@ -114,24 +113,31 @@ pub async fn advance(st: &AppState) -> Result<bool, AppError> {
     let Some(step) = step else { return Ok(true) };
     let (s, r, c) = (st.clone(), run.clone(), caller.clone());
     // Its own task, so a panic in a step fails the run instead of ending the worker.
-    let end = match tokio::spawn(async move { execute(&s, &r, &c, step).await }).await {
+    let end = match tokio::spawn(
+        PLAYBOOK_RUN.scope(run.id, async move { execute(&s, &r, &c, step).await }),
+    )
+    .await
+    {
         Ok(Ok(end)) => end,
-        Ok(Err(e)) => End::Fail(e.public()),
+        Ok(Err(e)) => {
+            tracing::warn!(error = ?e, run = %run.id, "playbook step failed");
+            End::Fail(e.public())
+        }
         Err(e) => {
             tracing::error!(error = %e, run = %run.id, "playbook step panicked");
             End::Fail("internal error".into())
         }
     };
-    // The step already happened, so its result must not be lost to a short database outage.
-    let mut tries = 0;
+    // The step already happened, so its result must not be lost to a database outage.
+    let mut wait = IDLE;
     loop {
         match finish(st, &run, &caller, &end).await {
-            Err(e) if tries < 10 => {
+            Err(e) => {
                 tracing::error!(error = %e, run = %run.id, "saving a playbook step");
-                tries += 1;
-                tokio::time::sleep(IDLE * 2).await;
+                tokio::time::sleep(wait).await;
+                wait = (wait * 2).min(IDLE * 30);
             }
-            r => return r.map(|()| true),
+            Ok(()) => return Ok(true),
         }
     }
 }
@@ -180,7 +186,7 @@ async fn claim(st: &AppState) -> Result<Option<(Run, Option<Step>, AuthUser)>, A
     .map_err(db_err)?;
     let Some(run) = run else { return Ok(None) };
     let (caller, allowed) = run.starter(st).await?;
-    let step: Option<Json<Step>> = sqlx::query_scalar(
+    let step: Option<Value> = sqlx::query_scalar(
         "SELECT step FROM playbook_run_steps WHERE run_id = $1 AND position = $2",
     )
     .bind(run.id)
@@ -188,7 +194,7 @@ async fn claim(st: &AppState) -> Result<Option<(Run, Option<Step>, AuthUser)>, A
     .fetch_optional(&mut *tx)
     .await
     .map_err(db_err)?;
-    let Some(Json(step)) = step else {
+    let Some(step) = step else {
         end_run(&mut tx, &run, &caller, "completed", None).await?;
         tx.commit().await.map_err(db_err)?;
         return Ok(Some((run, None, caller)));
@@ -198,19 +204,22 @@ async fn claim(st: &AppState) -> Result<Option<(Run, Option<Step>, AuthUser)>, A
         .fetch_one(&mut *tx)
         .await
         .map_err(db_err)?;
-    let refused = if !allowed {
+    let step = serde_json::from_value::<Step>(step);
+    let refused = if step.is_err() {
+        Some("this version of ARES does not know this step")
+    } else if !allowed {
         Some("the person who started this run may no longer do this")
     } else if !open {
         Some("incident is closed")
     } else {
         None
     };
-    if let Some(why) = refused {
-        let end = End::Fail(why.into());
-        save(&mut tx, &run, &caller, &end).await?;
+    let (Ok(step), None) = (step, refused) else {
+        let end = End::Fail(refused.unwrap_or_default().into());
+        save(&mut tx, &run, "queued", &caller, &end).await?;
         tx.commit().await.map_err(db_err)?;
         return Ok(Some((run, None, caller)));
-    }
+    };
     sqlx::query(
         "UPDATE playbook_run_steps SET status = 'running', attempts = attempts + 1, started_at = now()
          WHERE run_id = $1 AND position = $2",
@@ -260,36 +269,46 @@ async fn settle_approval(st: &AppState) -> Result<bool, AppError> {
             r["reason"] = json!("the block was rejected");
             End::Stop(r)
         }
-        "verification_failed" => End::Fail("the block could not be verified".into()),
-        // Verified, whatever happened to the block afterwards.
-        _ => End::Done(result),
+        "rolled_back" => {
+            let mut r = result;
+            r["reason"] = json!("the block was rolled back");
+            End::Stop(r)
+        }
+        // A failed rollback leaves a verified block in place.
+        "verified" | "rollback_failed" => End::Done(result),
+        _ => End::Fail("the block could not be verified".into()),
     };
     let (caller, _) = run.starter(st).await?;
-    save(&mut tx, &run, &caller, &end).await?;
+    save(&mut tx, &run, "waiting_approval", &caller, &end).await?;
     tx.commit().await.map_err(db_err)?;
     Ok(true)
 }
 
 async fn finish(st: &AppState, run: &Run, caller: &AuthUser, end: &End) -> Result<(), AppError> {
     let mut tx = st.db.begin().await.map_err(db_err)?;
-    save(&mut tx, run, caller, end).await?;
+    save(&mut tx, run, "running", caller, end).await?;
     tx.commit().await.map_err(db_err)
 }
 
-/// Stores a step's result and moves the run on, unless it was cancelled meanwhile.
+/// Stores a step's result and moves the run on, unless it was cancelled meanwhile. Does nothing when
+/// the run is no longer at this step in state `from`: an earlier try was saved but its reply was lost.
 async fn save(
     db: &mut PgConnection,
     run: &Run,
+    from: &str,
     caller: &AuthUser,
     end: &End,
 ) -> Result<(), AppError> {
-    let status: String =
-        sqlx::query_scalar("SELECT status FROM playbook_runs WHERE id = $1 FOR UPDATE")
+    let (status, position): (String, i32) =
+        sqlx::query_as("SELECT status, position FROM playbook_runs WHERE id = $1 FOR UPDATE")
             .bind(run.id)
             .fetch_one(&mut *db)
             .await
             .map_err(db_err)?;
     let cancelled = status == "cancelled";
+    if position != run.position || !(cancelled || status == from) {
+        return Ok(());
+    }
     let empty = json!({});
     let (step, result, error, action) = match end {
         End::Done(r) => ("done", r, None, None),
@@ -398,6 +417,18 @@ async fn execute(st: &AppState, run: &Run, caller: &AuthUser, step: Step) -> Res
             condition(st, run.incident_id, field, &at_least).await
         }
         Step::BlockIp { target } => {
+            // Made by an earlier try whose result was never saved: wait for that one.
+            let earlier: Option<(Uuid, String)> = sqlx::query_as(
+                "SELECT id, host(target) FROM response_actions
+                 WHERE playbook_run_id = $1 AND status <> 'verification_failed'",
+            )
+            .bind(run.id)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(db_err)?;
+            if let Some((id, target)) = earlier {
+                return Ok(End::Wait(id, json!({ "target": target })));
+            }
             let made = match target {
                 TargetFrom::Chosen => {
                     let t = run.target.as_deref().and_then(|t| t.parse().ok());
@@ -479,31 +510,38 @@ async fn condition(
             (SEVERITIES, s)
         }
         Field::Verdict => {
-            // The newest answer of each provider, no older than the lookup cache.
-            let rows: Vec<(String, String)> = sqlx::query_as(
-                "SELECT DISTINCT ON (n.indicator, n.provider) host(n.indicator), n.verdict
-                 FROM enrichments n
-                 WHERE n.status = 'ok' AND n.verdict IS NOT NULL
-                   AND n.looked_up_at > now() - interval '24 hours'
-                   AND n.indicator IN (SELECT v.ip FROM incident_events ie JOIN events e ON e.id = ie.event_id,
-                                       LATERAL (VALUES (e.src_ip), (e.dst_ip)) v(ip) WHERE ie.incident_id = $1)
-                 ORDER BY n.indicator, n.provider, n.looked_up_at DESC",
+            // Every address with the newest answer of each provider, no older than the lookup cache.
+            let rows: Vec<(String, Option<String>)> = sqlx::query_as(
+                "SELECT DISTINCT ON (v.ip, n.provider) host(v.ip), n.verdict
+                 FROM incident_events ie JOIN events e ON e.id = ie.event_id
+                 CROSS JOIN LATERAL (VALUES (e.src_ip), (e.dst_ip)) v(ip)
+                 LEFT JOIN enrichments n ON n.indicator = v.ip AND n.status = 'ok' AND n.verdict IS NOT NULL
+                      AND n.looked_up_at > now() - interval '24 hours'
+                 WHERE ie.incident_id = $1 AND v.ip IS NOT NULL
+                 ORDER BY v.ip, n.provider, n.looked_up_at DESC",
             )
             .bind(incident)
             .fetch_all(&st.db)
             .await
             .map_err(db_err)?;
-            let worst = rows
+            let public = rows
                 .into_iter()
-                .filter(|(ip, _)| ip.parse().is_ok_and(is_public))
-                .map(|(_, v)| v)
+                .filter(|(ip, _)| ip.parse().is_ok_and(is_public));
+            let (known, silent): (Vec<_>, Vec<_>) = public.partition(|(_, v)| v.is_some());
+            let worst = known
+                .into_iter()
+                .filter_map(|(_, v)| v)
                 .max_by_key(|v| rank(VERDICTS, v));
-            // Nobody answered, which is not "no": a person decides instead.
             let Some(v) = worst else {
                 return Ok(End::Fail(
                     "no intel result from the last 24 hours to judge".into(),
                 ));
             };
+            // Silence about an address is not "harmless": a person decides instead.
+            if !silent.is_empty() && rank(VERDICTS, &v) < rank(VERDICTS, at_least) {
+                let why = "some IPs have no intel result from the last 24 hours, so the condition cannot be judged";
+                return Ok(End::Fail(why.into()));
+            }
             (VERDICTS, v)
         }
     };

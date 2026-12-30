@@ -319,6 +319,7 @@ struct RunOut {
     incident_number: i64,
     target: Option<String>,
     status: String,
+    started_by: Uuid,
     started_by_username: String,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
@@ -333,7 +334,7 @@ async fn runs(
 ) -> Result<Vec<RunOut>, AppError> {
     sqlx::query_as::<_, RunOut>(
         "SELECT r.id, r.playbook_id, r.playbook_name, r.incident_id, i.number AS incident_number,
-                host(r.target) AS target, r.status, u.username::text AS started_by_username,
+                host(r.target) AS target, r.status, r.started_by, u.username::text AS started_by_username,
                 r.started_at, r.ended_at,
                 (SELECT jsonb_agg(jsonb_build_object('step', s.step, 'status', s.status, 'attempts', s.attempts,
                             'result', s.result, 'error', s.error, 'action_id', s.action_id,
@@ -445,7 +446,13 @@ async fn start(
             .parse()
             .map_err(|_| AppError::BadRequest("target must be an IP address".into()))?;
         // The policy runs again when the block step is reached, and again at approval.
-        response::eligible(&st, incident, &[t]).await?;
+        if let Err(e) = response::eligible(&st, incident, &[t]).await {
+            let details = json!({ "playbook_id": r.playbook_id, "playbook": name, "target": t, "reason": e.public() });
+            let mut c = st.db.acquire().await.map_err(db_err)?;
+            let (a, no) = ("playbook_run_started", Outcome::Denied);
+            audit_row(&mut c, &caller, ip, a, "incident", incident, no, details).await?;
+            return Err(e);
+        }
         Some(t.to_string())
     } else {
         None
@@ -508,7 +515,8 @@ async fn lock_run(db: &mut PgConnection, id: Uuid) -> Result<(String, Uuid, i32)
     .ok_or(AppError::NotFound)
 }
 
-/// Takes a failed run up again at the step that failed. It still acts as the person who started it.
+/// Takes a failed run up again at the step that failed. Only for the person who started it: its block
+/// request is filed in their name, so anyone else could retry it and then approve it alone.
 async fn retry(
     State(st): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -518,6 +526,21 @@ async fn retry(
     caller.require(WRITERS)?;
     let mut tx = st.db.begin().await.map_err(db_err)?;
     let (status, incident, position) = lock_run(&mut tx, id).await?;
+    let (starter, name, usable): (Uuid, String, bool) = sqlx::query_as(
+        "SELECT r.started_by, r.playbook_name, p.enabled AND NOT p.archived
+         FROM playbook_runs r JOIN playbooks p ON p.id = r.playbook_id WHERE r.id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    let no = |m: &str| Err(AppError::Conflict(m.into()));
+    if starter != caller.id {
+        return no("only the person who started this run can retry it; start a new run instead");
+    }
+    if !usable {
+        return no("this playbook is turned off");
+    }
     if status != "failed" {
         return Err(AppError::Conflict(
             "only a failed run can be retried".into(),
@@ -540,6 +563,11 @@ async fn retry(
     .execute(&mut *tx)
     .await
     .map_err(already_running)?;
+    let (body, data) = (
+        format!("playbook \"{name}\" retried"),
+        json!({ "run_id": id }),
+    );
+    timeline(&mut tx, incident, &caller, "playbook", &body, data).await?;
     let (a, ok) = ("playbook_run_retried", Outcome::Success);
     let details = json!({ "incident_id": incident, "from_step": position + 1 });
     audit_row(&mut tx, &caller, ip, a, "playbook_run", id, ok, details).await?;

@@ -354,7 +354,7 @@ macro_rules! action_select {
                 host(a.target) AS target, a.mode, a.status, a.policy, a.requested_by,
                 r.username::text AS requested_by_username, a.requested_at,
                 d.username::text AS decided_by_username, a.decided_at, a.decision_note, a.executed_at,
-                a.result, a.verification, a.ai_proposal, b.username::text AS rolled_back_by_username, a.rolled_back_at
+                a.result, a.verification, a.ai_proposal, a.playbook_run_id, b.username::text AS rolled_back_by_username, a.rolled_back_at
          FROM response_actions a JOIN incidents i ON i.id = a.incident_id
          JOIN users r ON r.id = a.requested_by
          LEFT JOIN users d ON d.id = a.decided_by LEFT JOIN users b ON b.id = a.rolled_back_by "
@@ -383,6 +383,8 @@ pub(crate) struct ActionOut {
     verification: Value,
     /// Set when the AI analyst proposed it.
     ai_proposal: Option<Value>,
+    /// Set when a playbook run asked for it.
+    playbook_run_id: Option<Uuid>,
     rolled_back_by_username: Option<String>,
     rolled_back_at: Option<DateTime<Utc>>,
 }
@@ -529,6 +531,17 @@ pub(crate) async fn create(
     ai: Option<Value>,
 ) -> Result<Created, AppError> {
     let mut tx = st.db.begin().await.map_err(db_err)?;
+    // An AI answer can take minutes; the requester may have lost their rights since the request began.
+    let may: bool = sqlx::query_scalar(
+        "SELECT exists(SELECT 1 FROM users WHERE id = $1 AND is_active AND role IN ('admin', 'analyst'))",
+    )
+    .bind(caller.id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    if !may {
+        return Err(AppError::Forbidden);
+    }
     let checks = target_checks(&mut tx, st, incident, target).await?;
     if checks.iter().any(|c| !c.passed) {
         drop(tx);
@@ -545,8 +558,8 @@ pub(crate) async fn create(
         return Ok(Created::Denied(checks));
     }
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO response_actions (incident_id, playbook, action, target, mode, status, policy, requested_by, ai_proposal)
-         VALUES ($1, $2, 'block_ip', $3::inet, 'dry_run', 'pending_approval', $4, $5, $6) RETURNING id",
+        "INSERT INTO response_actions (incident_id, playbook, action, target, mode, status, policy, requested_by, ai_proposal, playbook_run_id)
+         VALUES ($1, $2, 'block_ip', $3::inet, 'dry_run', 'pending_approval', $4, $5, $6, $7) RETURNING id",
     )
     .bind(incident)
     .bind(PLAYBOOK)
@@ -554,6 +567,7 @@ pub(crate) async fn create(
     .bind(json!({ "request": checks }))
     .bind(caller.id)
     .bind(&ai)
+    .bind(audit::playbook_run())
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| match e.as_database_error() {

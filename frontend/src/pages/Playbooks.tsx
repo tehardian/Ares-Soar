@@ -24,7 +24,7 @@ type RunStep = {
 }
 export type Run = {
   id: string; playbook_id: string; playbook_name: string; incident_id: string; incident_number: number; target: string | null
-  status: string; started_by_username: string; started_at: string; ended_at: string | null; steps: RunStep[]
+  status: string; started_by: string; started_by_username: string; started_at: string; ended_at: string | null; steps: RunStep[]
 }
 
 const MAX_STEPS = 10
@@ -310,7 +310,7 @@ export function RunList({ runs, onChanged, showIncident, canWrite = true }: { ru
             {showIncident && <Link to={`/incidents/${r.incident_id}`} className="text-action-text hover:underline">{incNo(r.incident_number)}</Link>}
             <span className="text-xs text-ink-2">{tr('by {name}', { name: r.started_by_username })} · {when(r.started_at)}</span>
             <span className="ml-auto flex">
-              {may && r.status === 'failed' && <Button disabled={busy} onClick={() => act(r, 'retry')}>{tr('Retry from the failed step')}</Button>}
+              {may && r.status === 'failed' && r.started_by === user?.id && <Button disabled={busy} onClick={() => act(r, 'retry')}>{tr('Retry from the failed step')}</Button>}
               {may && UNFINISHED.includes(r.status) && <Button variant="ghost" disabled={busy} onClick={() => act(r, 'cancel')}>{tr('Cancel run')}</Button>}
             </span>
           </div>

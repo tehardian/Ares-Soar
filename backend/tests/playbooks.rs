@@ -429,6 +429,11 @@ async fn a_failed_step_is_retried_without_repeating_the_others() {
         .await;
     l.says("A summary.");
     let retry = format!("/api/playbook-runs/{run}/retry");
+    // Someone else could approve what their own retry asks for, so only the starter may retry.
+    assert_eq!(
+        l.call("POST", &l.admin, &retry, json!({})).await.0,
+        StatusCode::CONFLICT
+    );
     l.ok("POST", &l.analyst, &retry, json!({})).await;
     let r = l.drive(&run).await;
     assert_eq!(
@@ -578,5 +583,66 @@ async fn cancelling_stops_the_run_and_leaves_the_request() {
     )
     .await;
     assert_eq!(states(&l.drive(&run).await), "cancelled pending");
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn a_request_whose_result_was_lost_is_found_again() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let ip = public_ip(1);
+    l.allow(&ip).await;
+    let inc = l.incident(&ip).await;
+    let pb = l.playbook(json!([block("chosen")])).await;
+    let run = l.start(&inc, &pb, Some(&ip)).await;
+    let action = l.drive(&run).await["steps"][0]["action_id"].clone();
+    let q = "SELECT count(*) FROM audit_log WHERE action = 'response_requested' AND details->>'playbook_run_id' = $1";
+    assert_eq!(l.count(q, &run).await, 1);
+    // A crash after the request was committed and before the step was saved.
+    sql(
+        &l.st,
+        "UPDATE playbook_runs SET status = 'running' WHERE id = $1::uuid",
+        &run,
+    )
+    .await;
+    sql(&l.st, "UPDATE playbook_run_steps SET status = 'running', action_id = NULL WHERE run_id = $1::uuid", &run).await;
+    recover(&l.st).await.unwrap();
+    l.ok(
+        "POST",
+        &l.analyst,
+        &format!("/api/playbook-runs/{run}/retry"),
+        json!({}),
+    )
+    .await;
+    let r = l.drive(&run).await;
+    assert_eq!(
+        (&r["status"], &r["steps"][0]["action_id"]),
+        (&json!("waiting_approval"), &action)
+    );
+    assert_eq!(l.actions(&inc).await, 1);
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn silence_about_one_address_is_not_harmless() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let inc = l.incident(&public_ip(1)).await;
+    let pb = l
+        .playbook(json!([{ "type": "enrich" }, verdict("suspicious")]))
+        .await;
+    let run = l.start(&inc, &pb, None).await;
+    assert!(advance(&l.st).await.unwrap());
+    // Another address joins the incident after the lookup.
+    let other = l.incident(&public_ip(66)).await;
+    let q = "INSERT INTO incident_events (incident_id, event_id, linked_by)
+             SELECT split_part($1, ' ', 1)::uuid, event_id, linked_by FROM incident_events
+             WHERE incident_id = split_part($1, ' ', 2)::uuid";
+    sql(&l.st, q, &format!("{inc} {other}")).await;
+    let r = l.drive(&run).await;
+    assert_eq!(
+        (states(&r).as_str(), &r["status"]),
+        ("done failed", &json!("failed"))
+    );
     clean(&l.st).await;
 }
