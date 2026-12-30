@@ -22,8 +22,8 @@ Wazuh is the eyes and ears; ARES is the SOAR layer. Wazuh alerts must arrive in 
   | `category` | first entry of `rule.groups`, else `wazuh` |
   | `title` | `rule.description`, cut to 300 characters |
   | `host` | `agent.name` |
-  | `src_ip`, `dst_ip` | `data.srcip`, `data.dstip` (dropped if not a valid IP) |
-  | `username` | `data.srcuser`, else `data.dstuser` |
+  | `src_ip`, `dst_ip` | `data.srcip`, `data.dstip`; for Windows alerts `ipAddress` or `sourceIp`, and `destinationIp`, from `data.win.eventdata` (dropped if not a valid IP) |
+  | `username` | `data.srcuser`, else `data.dstuser`, else `data.win.eventdata.targetUserName` |
   | `raw` | the whole alert |
 
 - **Duplicates:** a repeated alert `id` returns 200 with the stored event (same as `/api/events`).

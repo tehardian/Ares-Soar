@@ -1,5 +1,7 @@
 //! Wazuh alert intake: Wazuh's integrator pushes each alert here (see integrations/wazuh/).
 
+use std::net::IpAddr;
+
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
@@ -70,11 +72,19 @@ fn text(v: &Value) -> Option<String> {
         .map(String::from)
 }
 
+/// An IP address; IPv4 written as IPv6 (`::ffff:192.0.2.1`, common on Windows) becomes IPv4.
+fn ip(v: &Value) -> Option<IpAddr> {
+    let ip: IpAddr = v.as_str()?.trim().parse().ok()?;
+    Some(ip.to_canonical())
+}
+
 fn normalize(alert: Value) -> Result<NewEvent, AppError> {
     let id = text(&alert["id"]).ok_or_else(|| AppError::BadRequest("alert has no id".into()))?;
     let rule = &alert["rule"];
     let title = text(&rule["description"]).unwrap_or_else(|| "Wazuh alert".into());
     let data = &alert["data"];
+    // Windows Event Channel alerts keep their fields here (Security log and Sysmon names).
+    let win = &data["win"]["eventdata"];
     Ok(NewEvent {
         source: "wazuh".into(),
         source_event_id: id,
@@ -86,9 +96,14 @@ fn normalize(alert: Value) -> Result<NewEvent, AppError> {
         category: text(&rule["groups"][0]).map_or("wazuh".into(), |g| g.chars().take(64).collect()),
         title: title.chars().take(300).collect(),
         host: text(&alert["agent"]["name"]),
-        src_ip: data["srcip"].as_str().and_then(|s| s.parse().ok()),
-        dst_ip: data["dstip"].as_str().and_then(|s| s.parse().ok()),
-        username: text(&data["srcuser"]).or_else(|| text(&data["dstuser"])),
+        src_ip: ip(&data["srcip"])
+            .or_else(|| ip(&win["ipAddress"]))
+            .or_else(|| ip(&win["sourceIp"])),
+        dst_ip: ip(&data["dstip"]).or_else(|| ip(&win["destinationIp"])),
+        username: text(&data["srcuser"])
+            .or_else(|| text(&data["dstuser"]))
+            // Windows writes "-" for "no account".
+            .or_else(|| text(&win["targetUserName"]).filter(|u| u != "-")),
         raw: Some(alert),
     })
 }

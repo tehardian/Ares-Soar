@@ -62,6 +62,48 @@ async fn alert_is_normalized_and_deduplicated() {
     assert_eq!((s, &again["id"]), (StatusCode::OK, &e["id"]));
 }
 
+/// Windows Event Channel alerts carry the address and account under data.win.eventdata.
+#[tokio::test]
+async fn windows_alerts_keep_address_and_account() {
+    let (app, _) = common::test_app().await;
+    let cases = [
+        // Failed logon (4625), as sent by a real agent.
+        (
+            serde_json::json!({ "targetUserName": "alice", "ipAddress": "203.0.113.9" }),
+            (Some("203.0.113.9"), None, Some("alice")),
+        ),
+        // IPv4 written as IPv6 is stored as IPv4, so it matches other sources.
+        (
+            serde_json::json!({ "targetUserName": "alice", "ipAddress": "::ffff:203.0.113.9" }),
+            (Some("203.0.113.9"), None, Some("alice")),
+        ),
+        // Windows writes "-" for "none".
+        (
+            serde_json::json!({ "targetUserName": "-", "ipAddress": "-" }),
+            (None, None, None),
+        ),
+        // Sysmon network connection.
+        (
+            serde_json::json!({ "sourceIp": "192.0.2.4", "destinationIp": "198.51.100.8" }),
+            (Some("192.0.2.4"), Some("198.51.100.8"), None),
+        ),
+    ];
+    for (eventdata, want) in cases {
+        let mut a = alert();
+        a["data"] = serde_json::json!({ "win": { "eventdata": eventdata } });
+        let (s, _, e) = send(&app, post(&a, Some(WAZUH_TOKEN))).await;
+        assert_eq!(s, StatusCode::CREATED, "{e}");
+        assert_eq!(
+            (
+                e["src_ip"].as_str(),
+                e["dst_ip"].as_str(),
+                e["username"].as_str()
+            ),
+            want
+        );
+    }
+}
+
 #[tokio::test]
 async fn sparse_or_bad_alerts() {
     let (app, _) = common::test_app().await;
