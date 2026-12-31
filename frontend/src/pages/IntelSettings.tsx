@@ -133,11 +133,11 @@ function ProviderCard({ s, encryptionReady, onChanged }: { s: Setting; encryptio
           <FlaskConical className="size-4" aria-hidden /> {tr('Test')}
         </Button>
         <Button
-          disabled={busy} aria-pressed={s.enabled}
+          disabled={busy}
           onClick={() => run(() => put({ enabled: !s.enabled }))}
-          title={s.enabled ? tr('Turn off: ARES stops calling this provider') : tr('Turn on')}
+          title={s.enabled ? tr('Turn off: ARES stops calling this provider') : undefined}
         >
-          <Power className="size-4" aria-hidden /> {s.enabled ? tr('On') : tr('Off')}
+          <Power className="size-4" aria-hidden /> {s.enabled ? tr('Turn off') : tr('Turn on')}
         </Button>
       </div>
     </section>

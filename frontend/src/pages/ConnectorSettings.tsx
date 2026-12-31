@@ -208,8 +208,8 @@ function ConnectorCard({ s, encryptionReady, onChanged }: { s: Setting; encrypti
               <Button disabled={busy || !s.enabled || !ready(s)} onClick={test}><FlaskConical aria-hidden /> {tr('Test')}</Button>
             </>
           )}
-          <Button disabled={busy} aria-pressed={s.enabled} onClick={() => run(() => put({ enabled: !s.enabled }))} title={s.enabled ? tr('Turn off') : tr('Turn on')}>
-            <Power aria-hidden /> {s.enabled ? tr('On') : tr('Off')}
+          <Button disabled={busy} onClick={() => run(() => put({ enabled: !s.enabled }))}>
+            <Power aria-hidden /> {s.enabled ? tr('Turn off') : tr('Turn on')}
           </Button>
           {(s.key_source === 'ares' || s.key_source === 'unreadable') && <Button variant="ghost" disabled={busy} onClick={clear}>{tr('Remove')}</Button>}
         </div>
