@@ -88,6 +88,27 @@ The data shown is made up for these pictures.
 
 ## User flow
 
+### The whole program at a glance
+
+```mermaid
+flowchart TD
+    A["<b>1. Set up</b> (admin, once)<br/>Users, Wazuh, allowlist, playbooks,<br/>automation and notifications"]
+    A --> B["<b>2. Detect</b> (ARES)<br/>A Wazuh alert is stored as an event.<br/>ARES or an analyst opens an incident"]
+    B --> C["<b>3. Investigate</b> (analyst or playbook)<br/>IP lookups, risk score, AI summary, evidence"]
+    C --> D{Block needed?}
+    D -- Yes --> E["<b>4. Request</b> (analyst, AI or playbook)<br/>ARES checks the policy first"]
+    E --> F{"<b>5. Decide</b> (admin)"}
+    F -- Approve --> G["<b>6. Respond</b> (ARES)<br/>Simulated block, then verification.<br/>An admin can roll it back"]
+    D -- No --> H["<b>7. Close</b> (analyst)<br/>Record the verdict and close the incident"]
+    F -- Reject --> H
+    G --> H
+    H --> I["<b>8. Measure</b><br/>Metrics and audit log"]
+    B -.-> N(["Telegram, Slack or Jira"])
+    E -. waiting for approval .-> N
+```
+
+ARES can do steps 2 to 4 by itself. Step 5 is always a person. The next two diagrams show the details.
+
 ### From an alert to a closed incident
 
 ```mermaid

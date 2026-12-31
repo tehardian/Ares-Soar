@@ -88,6 +88,27 @@ Data di gambar ini adalah data contoh. Tampilannya juga tersedia dalam bahasa In
 
 ## Alur pengguna
 
+### Seluruh program sekilas
+
+```mermaid
+flowchart TD
+    A["<b>1. Siapkan</b> (admin, sekali)<br/>Pengguna, Wazuh, daftar izin, playbook,<br/>otomatisasi dan notifikasi"]
+    A --> B["<b>2. Deteksi</b> (ARES)<br/>Alert Wazuh disimpan sebagai event.<br/>ARES atau analis membuka insiden"]
+    B --> C["<b>3. Investigasi</b> (analis atau playbook)<br/>Cek IP, skor risiko, ringkasan AI, bukti"]
+    C --> D{Perlu blokir?}
+    D -- Ya --> E["<b>4. Ajukan</b> (analis, AI atau playbook)<br/>ARES memeriksa kebijakan dulu"]
+    E --> F{"<b>5. Putuskan</b> (admin)"}
+    F -- Setujui --> G["<b>6. Respons</b> (ARES)<br/>Simulasi blokir, lalu verifikasi.<br/>Admin bisa membatalkannya"]
+    D -- Tidak --> H["<b>7. Tutup</b> (analis)<br/>Catat putusan dan tutup insiden"]
+    F -- Tolak --> H
+    G --> H
+    H --> I["<b>8. Ukur</b><br/>Metrik dan log audit"]
+    B -.-> N(["Telegram, Slack atau Jira"])
+    E -. menunggu persetujuan .-> N
+```
+
+ARES bisa menjalankan langkah 2 sampai 4 sendiri. Langkah 5 selalu dilakukan orang. Dua diagram berikutnya menampilkan rinciannya.
+
 ### Dari alert sampai insiden ditutup
 
 ```mermaid
