@@ -23,7 +23,7 @@ const useTheme = () =>
     return () => listeners.delete(f)
   }, current)
 
-/** Quick switches for the top bar and the sign-in page. */
+/** Quick switches for the top bar. */
 export function PrefButtons() {
   const theme = useTheme()
   const themeLabel = theme === 'dark' ? tr('Switch to light theme') : tr('Switch to dark theme')

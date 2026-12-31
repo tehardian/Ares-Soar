@@ -5,7 +5,6 @@ import { ApiError } from '../api'
 import { tr } from '../i18n'
 import { useAuth } from '../auth'
 import { Button, field, label, ErrorNote } from '../ui'
-import { PrefButtons } from '../prefs'
 
 export function Login() {
   const { user, login } = useAuth()
@@ -34,12 +33,9 @@ export function Login() {
     <div className="grid min-h-screen place-items-center bg-surface-0 p-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-2 border border-line-1 bg-surface-1 p-6">
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-2">
-              <span className="font-semibold tracking-[0.2em]">ARES</span>
-              <span className="font-mono text-[11px] tracking-[0.06em] text-ink-2">SOAR</span>
-            </div>
-            <PrefButtons />
+          <div className="flex items-baseline gap-2">
+            <span className="font-semibold tracking-[0.2em]">ARES</span>
+            <span className="font-mono text-[11px] tracking-[0.06em] text-ink-2">SOAR</span>
           </div>
           <p className="mt-2 text-ink-2">{tr('Sign in to the security operations console')}</p>
         </div>
