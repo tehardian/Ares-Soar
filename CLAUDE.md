@@ -13,13 +13,14 @@ Full plan, scope and roadmap: @project.md
 - Use context7 for Axum / Tokio / SQLx / React API docs instead of answering from memory.
 
 ## Environment
-Files live in `D:\ares`; run cargo, npm and docker from WSL Ubuntu-24.04 at `/mnt/d/ares`
-(native Docker Engine, not Docker Desktop). Ports: Postgres 15432, Redis 16379, backend 18080 (8080 belongs to another project), Vite 5173.
+Run cargo, npm and docker from Linux or WSL2 at the repository root
+(native Docker Engine, not Docker Desktop). Ports: Postgres 15432, Redis 16379, backend 18080, Vite 5173.
+Machine-specific paths belong in `CLAUDE.local.md`, which is not committed.
 Tests use the `ares_test` database and Redis db 1 (`TEST_*` vars in `.env`).
 
-## Commands (from /mnt/d/ares in WSL)
+## Commands (from the repository root)
 ```
-docker compose up -d postgres redis                      # whole stack in Docker: README "Everything in Docker"
+docker compose up -d postgres redis                      # whole stack in Docker: README "Quick start"
 cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd backend && cargo run                                   # serves :18080, runs migrations first
 cd backend && cargo run -- create-admin --username <name> # prompts for password

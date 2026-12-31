@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](README.id.md)
 
-![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
+![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
 
 **From a Wazuh alert to a decision, with a person in charge and every step on record.**
 
@@ -328,4 +328,6 @@ Issues and pull requests are welcome. For a larger change, open an issue first s
 
 ## License
 
-No license has been chosen yet. Until a `LICENSE` file is added, normal copyright applies and reuse is not permitted.
+ARES SOAR is open source under the [Apache License 2.0](LICENSE). You may use, change and share it, including commercially, as long as you keep the license and copyright notices. It comes without any warranty.
+
+Copyright 2026 the ARES SOAR contributors.

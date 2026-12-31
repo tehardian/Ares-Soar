@@ -2,7 +2,7 @@
 
 [English](README.md) · **Bahasa Indonesia**
 
-![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
+![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
 
 **Dari alert Wazuh sampai keputusan: manusia tetap memegang kendali dan setiap langkah tercatat.**
 
@@ -328,4 +328,6 @@ Issue dan pull request dipersilakan. Untuk perubahan besar, buka issue dulu agar
 
 ## Lisensi
 
-Lisensi belum dipilih. Sampai berkas `LICENSE` ditambahkan, hak cipta biasa berlaku dan penggunaan ulang tidak diizinkan.
+ARES SOAR adalah perangkat lunak open source dengan [Apache License 2.0](LICENSE). Anda boleh memakai, mengubah dan membagikannya, termasuk untuk tujuan komersial, selama pemberitahuan lisensi dan hak ciptanya dipertahankan. Perangkat lunak ini diberikan tanpa jaminan apa pun.
+
+Hak cipta 2026 para kontributor ARES SOAR.
