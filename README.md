@@ -24,7 +24,7 @@ You need **Linux or WSL2** with Docker Engine and Compose v2. Everything else ru
 **1. Get the code and create `.env`**
 
 ```sh
-git clone <repository-url> ares
+git clone https://github.com/tehardian/Ares.git ares
 cd ares
 [ -f .env ] || cp .env.example .env
 
