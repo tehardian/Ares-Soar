@@ -62,7 +62,7 @@ function EvidenceTable({ items, canHandle, showIncident, onChanged }: { items: E
       <div className={table.wrap}>
         <table className={table.table}>
           <thead>
-            <tr><Heads cols={[...(showIncident ? ['Incident' as const] : []), 'File', 'SHA-256 / size', 'Collected (UTC)', 'Integrity', '']} /></tr>
+            <tr><Heads cols={[...(showIncident ? ['Incident' as const] : []), 'File', 'SHA-256 / size', 'Collected', 'Integrity', '']} /></tr>
           </thead>
           <tbody>
             {items.map((e) => (

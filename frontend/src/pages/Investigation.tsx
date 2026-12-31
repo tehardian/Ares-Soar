@@ -100,7 +100,7 @@ export function DigitalForensics() {
             ) : (
               <div className={table.wrap}>
                 <table className={table.table}>
-                  <thead><tr><Heads cols={['Incident', 'Evidence file', 'Collected (UTC)', 'By']} /></tr></thead>
+                  <thead><tr><Heads cols={['Incident', 'Evidence file', 'Collected', 'By']} /></tr></thead>
                   <tbody>
                     {matches.map((m) => (
                       <tr key={m.id} className={table.tr}>

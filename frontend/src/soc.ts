@@ -1,4 +1,4 @@
-import { tr } from './i18n'
+import { lang, tr } from './i18n'
 import type { Tone } from './ui'
 
 export type Severity = 'low' | 'medium' | 'high' | 'critical'
@@ -78,8 +78,17 @@ export function dur(seconds: number) {
 /** One measured value from /api/metrics: null with a reason when there is nothing to measure. */
 export type Measure = { value: number | null; n: number; definition: string; reason: string | null }
 export type Metrics = Record<'mttd_seconds' | 'mttd_auto_seconds' | 'mttr_seconds' | 'response_success_rate' | 'rollback_success_rate' | 'false_positive_rate', Measure>
-/** UTC, `2026-12-23 14:02:11Z`: the same string for every analyst, whatever their timezone. */
-export const when = (iso: string) => `${new Date(iso).toISOString().slice(0, 19).replace('T', ' ')}Z`
+const LOCAL = new Intl.DateTimeFormat(lang, {
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  hourCycle: 'h23', timeZoneName: 'short',
+})
+// Windows reports Jakarta as Bangkok, which has no short name of its own.
+const ZONE_ID: Record<string, string> = { 'GMT+7': 'WIB', 'GMT+8': 'WITA', 'GMT+9': 'WIT' }
+/** The browser's own time, always with its zone: `2026-12-23 21:02:11 WIB`. ARES stores and sends UTC. */
+export function when(iso: string) {
+  const p = Object.fromEntries(LOCAL.formatToParts(new Date(iso)).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} ${(lang === 'id' && ZONE_ID[p.timeZoneName]) || p.timeZoneName}`
+}
 
 /** Builds a query string from the non-empty values. */
 export function qs(params: Record<string, string | null | undefined>) {

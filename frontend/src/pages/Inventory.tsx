@@ -30,7 +30,7 @@ export function Agents() {
         ) : (
           <div className={table.flush}>
             <table className={table.table}>
-              <thead><tr><Heads cols={['Host', 'Worst severity', 'Events', 'Incidents', 'Sources', 'First seen (UTC)', 'Last seen (UTC)']} /></tr></thead>
+              <thead><tr><Heads cols={['Host', 'Worst severity', 'Events', 'Incidents', 'Sources', 'First seen', 'Last seen']} /></tr></thead>
               <tbody>
                 {items.map((h) => (
                   <tr key={h.host} className={table.tr}>
@@ -68,7 +68,7 @@ export function NetworkMonitoring() {
         ) : (
           <div className={table.flush}>
             <table className={table.table}>
-              <thead><tr><Heads cols={['IP', 'As source', 'As destination', 'Hosts', 'Last seen (UTC)', 'Blocklist']} /></tr></thead>
+              <thead><tr><Heads cols={['IP', 'As source', 'As destination', 'Hosts', 'Last seen', 'Blocklist']} /></tr></thead>
               <tbody>
                 {items.map((i) => (
                   <tr key={i.ip} className={table.tr}>

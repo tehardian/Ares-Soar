@@ -72,7 +72,7 @@ export function Users() {
           <table className={table.table}>
             <thead>
               <tr>
-                <Heads cols={["Username", "Role", "Status", "Created (UTC)"]} />
+                <Heads cols={["Username", "Role", "Status", "Created"]} />
               </tr>
             </thead>
             <tbody>

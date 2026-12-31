@@ -54,7 +54,7 @@ export function AuditLogs() {
             <table className={table.table}>
               <thead>
                 <tr>
-                  <Heads cols={["Time (UTC)", "Actor", "Action", "Target", "Outcome", "IP", "Details"]} />
+                  <Heads cols={["Time", "Actor", "Action", "Target", "Outcome", "IP", "Details"]} />
                 </tr>
               </thead>
               <tbody>
