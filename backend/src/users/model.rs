@@ -47,18 +47,6 @@ pub fn validate_username(name: &str) -> Result<(), crate::error::AppError> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn username_rules() {
-        use super::validate_username as v;
-        assert!(v("ab").is_err());
-        assert!(v("a.b_c-1").is_ok());
-        assert!(v("has space").is_err());
-        assert!(v(&"x".repeat(65)).is_err());
-    }
-}
-
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct User {
     pub id: Uuid,
@@ -69,4 +57,16 @@ pub struct User {
     pub is_active: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn username_rules() {
+        use super::validate_username as v;
+        assert!(v("ab").is_err());
+        assert!(v("a.b_c-1").is_ok());
+        assert!(v("has space").is_err());
+        assert!(v(&"x".repeat(65)).is_err());
+    }
 }

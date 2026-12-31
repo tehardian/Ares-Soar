@@ -63,7 +63,7 @@ async fn metrics(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>,
 }
 
 fn build(r: &Row) -> Value {
-    let rate = |num: i64, den: i64| (den > 0).then(|| num as f64 / den as f64);
+    let rate = |num: i64, den: i64| (den > 0).then_some(num as f64 / den as f64);
     json!({
         "mttd_seconds": { "value": r.mttd_s, "n": r.mttd_n,
             "definition": "first linked event to incident creation, for incidents made by people",
