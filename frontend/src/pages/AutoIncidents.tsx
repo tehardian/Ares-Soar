@@ -22,6 +22,7 @@ export function AutoIncidents() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
   const { data: playbooks } = usePlaybooks()
 
   const take = useCallback((d: AutoIncidentState) => { setSaved(d); setS(d.settings) }, [])
@@ -39,9 +40,11 @@ export function AutoIncidents() {
 
   async function save(next: Settings) {
     setBusy(true)
+    setDone(false)
     setError('')
     try {
       take(await api<AutoIncidentState>(URL, { method: 'PUT', body: JSON.stringify({ ...next, lang }) }))
+      setDone(true)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -116,11 +119,14 @@ export function AutoIncidents() {
             {saved.runs_limited_last_day > 0 && <p role="status" className="text-xs text-sev-medium">{tr('Daily limit reached: {n} incidents of the last 24 hours got no automatic playbook.', { n: saved.runs_limited_last_day })}</p>}
           </div>
           {admin && (
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               {on && <Button variant="primary" type="submit" disabled={busy || !changed}>{tr('Save')}</Button>}
               {on
                 ? <Button type="button" disabled={busy} onClick={() => save({ ...saved.settings, enabled: false })}>{tr('Turn off')}</Button>
                 : <Button variant="primary" type="submit" disabled={busy}>{tr('Save and turn on')}</Button>}
+              <span role="status" className={`text-xs ${changed ? 'font-medium text-sev-medium' : 'text-state-ok'}`}>
+                {changed ? tr('Not saved yet: your changes apply only after saving.') : done && tr('Saved.')}
+              </span>
             </div>
           )}
         </form>

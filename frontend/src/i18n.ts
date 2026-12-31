@@ -125,6 +125,8 @@ const ID = {
 
   // Automatic incidents
   'Automatic incidents': 'Insiden otomatis',
+  'Not saved yet: your changes apply only after saving.': 'Belum disimpan: perubahan baru berlaku setelah disimpan.',
+  'Saved.': 'Tersimpan.',
   'ARES turns serious Wazuh alerts into incidents and adds repeated alerts to the same one.': 'ARES mengubah alert Wazuh yang serius menjadi insiden, dan alert yang berulang masuk ke insiden yang sama.',
   'Minimum severity': 'Keparahan minimum',
   'Group alerts within (minutes)': 'Gabungkan alert dalam (menit)',
