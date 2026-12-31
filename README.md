@@ -1,82 +1,331 @@
 # ARES SOAR
 
-Adaptive Response & Evidence-driven Security: an independent, local-lab SOAR portfolio project.
-Plan and scope: [project.md](project.md).
+**English** · [Bahasa Indonesia](README.id.md)
 
-## What works today
-| Phase | Feature |
-|---|---|
-| 1 Foundation | Rust/Axum API with server-side sessions, roles `admin` / `analyst` / `read_only`, an append-only audit log, PostgreSQL + Redis, and the React SOC shell |
-| 2 Core SOC | Normalized events, the incident lifecycle and timeline, comments, assignment, and the integration status page |
-| 3 Wazuh | Push ingestion through the `custom-ares` forwarder (see [docs/runbooks/wazuh.md](docs/runbooks/wazuh.md)) |
-| Automatic incidents | Off until an admin switches it on. Serious Wazuh alerts open an incident, and later alerts with the same host and source IP (or host and rule) join it. An hourly limit, a preview over the last 24 hours, and respect for incidents marked false positive keep it quiet. By default nothing else happens. An admin may also choose one playbook that ARES starts a minute after it opens an incident, up to a daily limit; ARES is then the requester of its dry-run block, and any admin decides |
-| 4 Intelligence | IP enrichment (VirusTotal, OTX, AbuseIPDB), ATT&CK mapping, explainable risk, and related events |
-| 5 Response | Dry-run `block-ip` playbook: policy check, target allowlist, approval by a second admin, verification, and rollback |
-| AI proposals | On request, the active AI model may propose one dry-run block for an allowlisted IP on the incident, with its reason and cited events. It waits for a second person like any other request; the AI cannot approve. On an incident marked false positive or benign, neither the AI nor a playbook can get a block; only a request made by hand |
-| Playbooks | Admins build ordered steps in the UI: threat-intel lookup, condition (severity or IP verdict), AI summary, Shuffle, and one dry-run block. An admin can also describe a playbook in plain words and have the active AI model fill in the editor; the server checks the steps and nothing is saved until the admin does it. Analysts start one on an incident. The backend carries it out with PostgreSQL as the queue, so a run survives a restart; a step cut off by one is marked `interrupted` and never repeated by itself. A block waits for a second admin and the run goes on only after verification |
-| 6 Evidence & AI | Evidence registry: files hashed (SHA-256) at collection, re-verified on demand, append-only chain of custody, downloads served as opaque attachments. Optional AI summaries by a model profile an admin picks on the AI Security Analyst page (Claude, OpenAI, Gemini, DeepSeek, Groq, OpenRouter, a local Ollama and others, or any OpenAI-compatible address; `ANTHROPIC_API_KEY` is used while none is active), recorded on the timeline as assistance, never evidence |
-| 7 Analytics | `GET /api/metrics`: MTTD, MTTR, response success, rollback success (failed rollbacks are recorded) and false-positive rate (from each incident's disposition), measured from ARES records with their sample size, or null with the reason |
-| Connectors | From an incident: export to TheHive as a case, run a Cortex analyzer on one of its IPs, or send it to a Shuffle workflow webhook. Each lands on the timeline and audit log; none runs a response action |
-| Inventory | Agents (hosts), Network Monitoring (IPs) and the Attack Graph, derived from ingested events |
-| Settings | Admins configure threat-intel keys, TheHive, Cortex and Shuffle and create the Wazuh token on the Integrations page; keys are encrypted with `ENCRYPTION_KEY` (the Wazuh token is kept only as a hash) and override `.env` |
-| Appearance | Dark (default) or light theme, and English (default) or Bahasa Indonesia, from the top bar or Settings; stored per browser, and used on the sign-in page too. Times are shown in the browser's time zone with its name; ARES stores and sends UTC. Translations are in `frontend/src/i18n.ts` |
+![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
 
-Specs for each phase are in [docs/superpowers/specs](docs/superpowers/specs). No response action
-touches a real system yet. Not built: Neo4j (relationship queries run fine in PostgreSQL so far) and
-real containment; the TheHive, Cortex and Shuffle connectors are tested against mocks only.
+**From a Wazuh alert to a decision, with a person in charge and every step on record.**
 
-## Prerequisites (WSL2 Ubuntu 24.04)
-- Docker Engine with compose v2 (the distro's own engine, not Docker Desktop).
-- `sudo apt install -y build-essential pkg-config libatomic1`
-- Rust via rustup; Node LTS via nvm.
+ARES (Adaptive Response & Evidence-driven Security) is a self-hosted SOAR platform for a home or test lab. SOAR stands for security orchestration, automation and response. ARES turns serious alerts into incidents, looks up the IP addresses involved, runs playbooks, and asks a person before anything is blocked.
 
-## Run locally (from `/mnt/d/ares` in WSL)
+- **It does the routine part.** Repeated alerts become one incident, and a playbook can start by itself.
+- **A person decides.** The AI and the playbooks can request a block. Only an admin can approve it.
+- **It keeps records.** Every action lands on the incident timeline and in an append-only audit log.
+- **It runs on your machine.** You choose the AI model, including a local one, and every outside service is optional.
+
+> **Blocks are simulated.** ARES checks, approves, records and verifies a block, but it does not change any firewall or host yet. This is a lab project, not a production security product.
+
+**Contents:** [Quick start](#quick-start) · [Screenshots](#screenshots) · [User flow](#user-flow) · [Features](#features) · [Integrations](#integrations) · [Configuration](#configuration) · [How it works](#how-it-works) · [Operations](#operations) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Limitations](#limitations) · [License](#license)
+
+## Quick start
+
+You need **Linux or WSL2** with Docker Engine and Compose v2. Everything else runs in containers. The stack uses host networking, so Docker Desktop may need extra setup and is not tested.
+
+**1. Get the code and create `.env`**
+
 ```sh
-cp .env.example .env        # fill passwords, the CHANGE_ME parts of the URLs, and
-                            # ENCRYPTION_KEY (openssl rand -base64 32) to store API keys in ARES
+git clone <repository-url> ares
+cd ares
+[ -f .env ] || cp .env.example .env
+
+# Fill in random passwords and the encryption key
+OWNER=$(openssl rand -hex 24); APP=$(openssl rand -hex 24)
+sed -i \
+  -e "s|^POSTGRES_PASSWORD=$|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
+  -e "s|^ARES_OWNER_PASSWORD=$|ARES_OWNER_PASSWORD=$OWNER|" \
+  -e "s|^ARES_APP_PASSWORD=$|ARES_APP_PASSWORD=$APP|" \
+  -e "s|ares_owner:CHANGE_ME|ares_owner:$OWNER|" \
+  -e "s|ares_app:CHANGE_ME|ares_app:$APP|" \
+  -e "s|^ENCRYPTION_KEY=$|ENCRYPTION_KEY=$(openssl rand -base64 32)|" .env
+```
+
+Do this before the first start: the database passwords are set only once, when its volume is created. Keep `.env` private, and keep a copy of `ENCRYPTION_KEY`, because API keys saved in ARES cannot be read without it.
+
+**2. Start it**
+
+```sh
+docker compose up -d --build
+docker compose logs -f backend     # ready when it says "ares-backend listening"
+```
+
+The first start compiles the backend and takes several minutes.
+
+**3. Create the first admin**
+
+```sh
+docker compose run --rm backend cargo run -- create-admin --username <name>
+```
+
+Then open **http://localhost:5173** and sign in.
+
+**Stop it** with `docker compose down`. Your data stays. Adding `-v` deletes all of it.
+
+## First steps in the UI
+
+1. **Add a second user** under *Users and Roles*. A block request needs a different person to approve it, so one account is not enough to try the whole flow.
+2. **Connect Wazuh** under *Integrations*: create a token, then follow the [Wazuh guide](docs/runbooks/wazuh.md).
+3. **Add API keys** for the threat-intelligence providers on the same page, and an AI model under *AI Security Analyst*. All of these are optional.
+4. **Allow a target** in the *Response Center*. Until an address is on the allowlist, every block request for it is refused.
+5. **Build a playbook** under *Playbooks*; there is an example to start from.
+6. **Turn on automatic incidents** under *Integrations* once the preview looks reasonable, and choose a playbook for them if you want one.
+
+## Screenshots
+
+The data shown is made up for these pictures.
+
+**An incident**, with its events and timeline
+
+![Incident page with linked events, timeline and details](docs/images/incident.png)
+
+**The Response Center**, where an admin decides
+
+![Response Center with two requests awaiting approval](docs/images/response.png)
+
+**Playbooks**
+
+![List of playbooks with their steps](docs/images/playbooks.png)
+
+## User flow
+
+### From an alert to a closed incident
+
+```mermaid
+flowchart TD
+    A[Wazuh sends an alert] --> B[ARES stores it as an event]
+    B --> C{Automatic incidents on<br/>and alert serious enough?}
+    C -- No --> D[Analyst sees it in Live Monitoring<br/>and opens an incident]
+    C -- Yes --> E[ARES opens an incident<br/>or adds the alert to a matching one]
+    E --> F{Did an admin choose<br/>an automatic playbook?}
+    F -- Yes, new incident --> G[ARES starts it after one minute]
+    F -- No --> H
+    D --> H[Analyst investigates:<br/>events, IP lookups, risk, AI summary, evidence]
+    G --> H
+    H --> I{Is a block needed?}
+    I -- Yes --> J[Block request<br/>see the next diagram]
+    I -- No --> K
+    J --> K[Analyst records the verdict:<br/>true positive, false positive or benign]
+    K --> L[Incident resolved, then closed]
+```
+
+### How a block is decided
+
+```mermaid
+flowchart TD
+    A[Analyst or admin asks by hand] --> P
+    B[The AI proposes, when asked] --> P
+    C[A playbook reaches its block step] --> P
+    P{Policy check:<br/>target on the allowlist<br/>and not protected?}
+    P -- No --> X[Refused, with the reason]
+    P -- Yes --> W[Waits in the Response Center]
+    W --> Q{An admin decides}
+    Q -- Reject --> Y[Rejected and recorded]
+    Q -- Approve --> R[Policy is checked again]
+    R -- Fails --> X
+    R -- Passes --> S[Simulated block runs]
+    S --> V{Verification passes?}
+    V -- Yes --> T[Verified: an admin can roll it back]
+    V -- No --> U[Marked as failed, never as successful]
+```
+
+A person can never approve their own request, so a block normally involves two people. The exception is a playbook that ARES started by itself: ARES is then the requester, and any admin may approve, including the one who chose that playbook. The audit log records when that happens.
+
+### What each role does
+
+| | Read-only | Analyst | Admin |
+|---|:---:|:---:|:---:|
+| View events, incidents, playbooks and metrics | ✓ | ✓ | ✓ |
+| Work on incidents, add evidence, read the audit log | | ✓ | ✓ |
+| Look up IPs, ask for an AI summary or proposal | | ✓ | ✓ |
+| Start a playbook, request a block | | ✓ | ✓ |
+| Approve, reject or roll back a block | | | ✓ |
+| Build playbooks and manage the target allowlist | | | ✓ |
+| Manage users, integrations, AI models and automation | | | ✓ |
+
+The server enforces these permissions, not just the UI.
+
+## Features
+
+**Detect and organize**
+- **Wazuh alerts** arrive through a small forwarder script ([setup guide](docs/runbooks/wazuh.md)).
+- **Automatic incidents** group repeated alerts from the same host and source IP. Off by default, with an hourly limit and a preview of what the last 24 hours would have produced.
+- **Incidents** have a status, severity, owner, verdict, comments and a timeline.
+- **Hosts, IPs and an attack graph** are built from the events received.
+
+**Investigate**
+- **IP lookups** with VirusTotal, AlienVault OTX and AbuseIPDB.
+- **Risk score** that lists the points behind it, plus MITRE ATT&CK techniques and related events.
+- **AI summaries** from a model you choose: Claude, OpenAI, Gemini, DeepSeek, Groq, OpenRouter, a local Ollama, or any OpenAI-compatible address. They are labeled as assistance, never as evidence.
+- **Evidence registry** that hashes files with SHA-256, checks them again on demand and keeps a chain of custody.
+
+**Respond**
+- **Playbooks** combine IP lookups, conditions, an AI summary, a Shuffle call and one block request. Build them in the UI, or describe one in plain words and let the AI draft it for you to check.
+- **Automatic playbook:** an admin can choose one that ARES starts on each incident it opens, up to a daily limit.
+- **Response Center** for approvals, verification and rollback.
+- **Connectors** send an incident to TheHive, Cortex or Shuffle.
+
+**Measure**
+- Time to detect, time to resolve, response and rollback success, and false-positive rate. Each value shows its sample size, or why there is none yet.
+
+The interface comes in dark and light themes, in English and Indonesian.
+
+## Integrations
+
+All of them are optional. One you have not set up shows as *not configured* and does not affect the rest.
+
+| Service | What ARES uses it for | How to set it up |
+|---|---|---|
+| Wazuh | Source of alerts | [Wazuh guide](docs/runbooks/wazuh.md) |
+| TheHive | Export an incident as a case | [TheHive guide](docs/integrations/thehive.md) |
+| Cortex | Run an analyzer on an incident's IP | [Cortex guide](docs/integrations/cortex.md) |
+| Shuffle | Send an incident to a workflow, by hand or from a playbook | [Shuffle guide](docs/integrations/shuffle.md) |
+| VirusTotal, AlienVault OTX, AbuseIPDB | IP lookups | Create an account with the provider, copy its API key, and add it under *Integrations* |
+| AI model | Summaries, block proposals and playbook drafts | Add a profile under *AI Security Analyst* |
+
+**What leaves your machine:** IP addresses go to the lookup providers. Incident data goes to the AI model and to TheHive, Cortex or Shuffle, when someone uses them or a playbook does. For an automatic playbook, the settings card lists the destinations before you save.
+
+## Configuration
+
+Most settings are made in the UI by an admin and apply at once. `.env` holds what ARES needs to start:
+
+| Variable | Meaning |
+|---|---|
+| `POSTGRES_PASSWORD`, `ARES_OWNER_PASSWORD`, `ARES_APP_PASSWORD` | Database passwords, used when the database is first created |
+| `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `REDIS_URL` | Connections. The first uses a limited account, the second the owner account |
+| `ENCRYPTION_KEY` | Encrypts API keys saved in the UI. Without it, keys can come only from `.env` |
+| `FRONTEND_ORIGIN` | Address of the web interface |
+| `TRUSTED_PROXIES` | Proxies whose client address ARES believes |
+| `TEST_*` | Separate database and Redis for the tests |
+
+Integration keys can also be set in `.env`. A value saved in the UI takes priority. [.env.example](.env.example) lists every variable.
+
+## How it works
+
+```mermaid
+flowchart LR
+    W[Wazuh] -- alerts --> B
+    U[Browser<br/>React + TypeScript] <--> B[ARES backend<br/>Rust, Axum, Tokio]
+    B <--> P[(PostgreSQL<br/>data and playbook queue)]
+    B <--> R[(Redis<br/>sessions and login limits)]
+    B --> T[VirusTotal, OTX,<br/>AbuseIPDB]
+    B --> A[AI model<br/>of your choice]
+    B --> C[TheHive, Cortex,<br/>Shuffle]
+```
+
+| Path | Contents |
+|---|---|
+| `backend/` | API, playbook runner and tests |
+| `frontend/` | Web interface |
+| `migrations/` | Database schema, applied when the backend starts |
+| `integrations/wazuh/` | Forwarder that runs on the Wazuh manager |
+| `deployment/` | Docker Compose services and database roles |
+| `docs/` | Setup guides and the design document of each feature |
+
+[project.md](project.md) is the original plan. It describes some things that are not built.
+
+### Safety rules
+
+- Every response action needs a server-side policy check, an allowlisted target and an admin's approval.
+- The AI can propose a block but cannot approve one. Its text is never treated as evidence.
+- Once an incident is marked false positive or benign, neither the AI nor a playbook can request a block on it.
+- An action counts as successful only after verification.
+- The audit log is append-only: the application's database account cannot change or delete entries.
+- API keys are encrypted in the database and never shown again after saving.
+- A playbook step interrupted by a restart is marked as such and never repeated by itself.
+
+Use ARES only on systems you own or are authorized to test.
+
+**Found a security problem?** Please report it privately through the repository's *Security* tab instead of opening a public issue.
+
+## Operations
+
+**Back up** the database, which also holds the evidence files. Store `.env` separately: without its `ENCRYPTION_KEY`, the API keys in the backup cannot be read.
+
+```sh
+docker compose exec -T postgres pg_dump -U postgres -Fc ares > ares-backup.dump
+```
+
+**Restore** into a new installation, after step 1 of the quick start and before the backend's first start:
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U postgres -d ares < ares-backup.dump
+```
+
+**Update** after making a backup. Database changes are applied when the backend starts.
+
+```sh
+git pull
+docker compose up -d --build
+docker compose restart backend frontend
+```
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The page opens but shows errors right after the first start | The backend is still compiling. Follow it with `docker compose logs -f backend` |
+| `/ready` returns 503 | It names the part that is down. Check `docker compose ps` |
+| *password authentication failed* in the backend log | The passwords in `.env` changed after the database was created. Put the original ones back |
+| **Approve** is missing or refused | You need an admin account, and you cannot approve your own request |
+| A block request is refused | Add the address to the target allowlist in the *Response Center* |
+| No alerts arrive from Wazuh | See the checks in the [Wazuh guide](docs/runbooks/wazuh.md) |
+| An automatic playbook did not start | The incident's timeline gives the reason |
+| *connection failed* when testing TheHive, Cortex or Shuffle | Use the `http://` address from the guide. ARES does not accept self-signed certificates |
+
+## Development
+
+Run the backend and frontend directly for faster rebuilds. On Ubuntu:
+
+```sh
+sudo apt install -y build-essential pkg-config libatomic1   # plus Rust (rustup) and Node LTS
 docker compose up -d postgres redis
 
-cd backend
-cargo run -- create-admin --username <you>   # once; prompts for a 12+ char password
-cargo run                                    # http://127.0.0.1:18080 (migrates on start)
-
-cd ../frontend
-npm install
-npm run dev                                  # http://localhost:5173
+cd backend && cargo run                      # http://127.0.0.1:18080
+cd frontend && npm install && npm run dev    # http://localhost:5173, in a second terminal
 ```
-Postgres: `127.0.0.1:15432` (databases `ares`, `ares_test`). Redis: `127.0.0.1:16379`.
-The init script creates the `ares_owner` (migrations) and `ares_app` (runtime) roles only on the
-first start of an empty volume.
 
-Health: `GET /health` (process) and `GET /ready` (Postgres + Redis; 503 names the failing one).
+| Service | Address |
+|---|---|
+| Web interface | `localhost:5173` |
+| Backend | `127.0.0.1:18080` (`/health`, `/ready`) |
+| PostgreSQL | `127.0.0.1:15432` |
+| Redis | `127.0.0.1:16379` |
 
-## Tests
+Run the checks before you send a change. The tests need PostgreSQL and Redis running, use their own `ares_test` database, and call no outside service.
+
 ```sh
 cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd frontend && npm run build
 ```
-Integration tests use the `ares_test` database and Redis db 1 from the `TEST_*` variables in `.env`.
 
-## Everything in Docker
-Postgres, Redis, the backend (`cargo run`) and the Vite dev server, from the repository root in WSL
-(the root `compose.yaml` includes `deployment/docker-compose.yml`):
-```sh
-docker compose up -d --build                     # UI: http://localhost:5173
-docker compose run --rm backend cargo run -- create-admin --username <you>   # once
-docker compose logs -f backend frontend
-docker compose down                              # stop (keeps data)
-```
-Backend and frontend use host networking, so the `127.0.0.1` URLs in `.env` work unchanged. The backend
-always listens on 18080 here, whatever `APP_PORT` says. The first start compiles the backend, which takes a few minutes.
+<details>
+<summary>Without installing Rust or Node</summary>
 
-## Without build-essential (no sudo)
-Rust and Node can run in containers instead:
 ```sh
-printf 'FROM rust:1\nRUN rustup component add clippy rustfmt\n' | docker build -t ares-rust-dev -
+docker compose build backend     # once; creates the ares-rust-dev image
 docker run --rm -it --network host -v "$PWD":/w -w /w/backend --env-file .env \
   -v ares_cargo:/usr/local/cargo/registry -v ares_target:/target -e CARGO_TARGET_DIR=/target \
   ares-rust-dev cargo test
-docker run --rm -it --network host -v "$PWD/frontend":/app -w /app node:lts npm run dev -- --host 127.0.0.1
+docker run --rm -it -v "$PWD/frontend":/app -w /app node:lts sh -c "npm install && npm run build"
 ```
+</details>
 
-Do not run `docker compose ... down -v` unless you mean to delete all ARES data.
+### Contributing
+
+Issues and pull requests are welcome. For a larger change, open an issue first so the approach can be discussed.
+
+- Add tests for behavior you change. Anything that touches response actions must keep the [safety rules](#safety-rules).
+- Text shown in the UI needs an Indonesian translation in `frontend/src/i18n.ts`; the build fails without it.
+- Never commit `.env`, API keys or real logs.
+
+## Limitations
+
+- **No real containment.** `block-ip` is a simulation.
+- **Wazuh is the only alert source.**
+- **TheHive, Cortex and Shuffle** have been tested only against simulated servers. The guides follow each product's official documentation; please report anything that does not match.
+- **Development setup only.** The containers run development servers without TLS and listen on localhost. Do not expose them to the internet.
+- **No notifications yet.** Waiting approvals are visible only in the UI.
+
+## License
+
+No license has been chosen yet. Until a `LICENSE` file is added, normal copyright applies and reuse is not permitted.

@@ -12,9 +12,9 @@ openssl rand -hex 32
 Put the value in ARES's `.env` as `WAZUH_WEBHOOK_TOKEN=...` and restart the backend. Overview → Integrations should now show Wazuh as **configured**. Keep the token out of Git, chat and screenshots.
 
 ## 2. Forwarder on the Wazuh manager
-Run on the host that runs `wazuh-manager`, as root. In this lab that is the WSL distro with `/var/ossec`.
+Run on the host that runs `wazuh-manager`, as root. Replace `/path/to/ares` with the folder that holds this repository.
 ```
-install -o root -g wazuh -m 750 /mnt/d/ares/integrations/wazuh/custom-ares /var/ossec/integrations/custom-ares
+install -o root -g wazuh -m 750 /path/to/ares/integrations/wazuh/custom-ares /var/ossec/integrations/custom-ares
 ```
 
 Add this block inside `<ossec_config>` in `/var/ossec/etc/ossec.conf`:
