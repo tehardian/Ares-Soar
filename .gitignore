@@ -7,3 +7,5 @@ dist/
 .superpowers/
 .vscode/
 CLAUDE.local.md
+.claude/
+.mcp.json

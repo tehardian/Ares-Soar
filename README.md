@@ -2,7 +2,7 @@
 
 **English** · [Bahasa Indonesia](README.id.md)
 
-![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
+[![CI](https://github.com/tehardian/Ares/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tehardian/Ares/actions/workflows/ci.yml) ![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
 
 **From a Wazuh alert to a decision, with a person in charge and every step on record.**
 
@@ -294,9 +294,12 @@ cd frontend && npm install && npm run dev    # http://localhost:5173, in a secon
 Run the checks before you send a change. The tests need PostgreSQL and Redis running, use their own `ares_test` database, and call no outside service.
 
 ```sh
+set -a; . ./.env; set +a     # the tests read their database settings from the environment
 cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-cd frontend && npm run build
+cd ../frontend && npm run build
 ```
+
+GitHub Actions runs the same checks on every push to `main` and every pull request.
 
 <details>
 <summary>Without installing Rust or Node</summary>

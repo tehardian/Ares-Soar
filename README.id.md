@@ -2,7 +2,7 @@
 
 [English](README.md) · **Bahasa Indonesia**
 
-![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
+[![CI](https://github.com/tehardian/Ares/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tehardian/Ares/actions/workflows/ci.yml) ![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
 
 **Dari alert Wazuh sampai keputusan: manusia tetap memegang kendali dan setiap langkah tercatat.**
 
@@ -294,9 +294,12 @@ cd frontend && npm install && npm run dev    # http://localhost:5173, di termina
 Jalankan pemeriksaan ini sebelum mengirim perubahan. Pengujian memerlukan PostgreSQL dan Redis yang berjalan, memakai database `ares_test` sendiri, dan tidak memanggil layanan luar.
 
 ```sh
+set -a; . ./.env; set +a     # pengujian membaca pengaturan database dari environment
 cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-cd frontend && npm run build
+cd ../frontend && npm run build
 ```
+
+GitHub Actions menjalankan pemeriksaan yang sama pada setiap push ke `main` dan setiap pull request.
 
 <details>
 <summary>Tanpa memasang Rust atau Node</summary>

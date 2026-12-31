@@ -12,6 +12,9 @@ Full plan, scope and roadmap: @project.md
 - Never run `docker compose down -v` unless explicitly asked.
 - Use context7 for Axum / Tokio / SQLx / React API docs instead of answering from memory.
 
+## Docs
+Design docs and plans go in `docs/design/specs/` and `docs/design/plans/`, named `YYYY-MM-DD-<topic>`.
+
 ## Environment
 Run cargo, npm and docker from Linux or WSL2 at the repository root
 (native Docker Engine, not Docker Desktop). Ports: Postgres 15432, Redis 16379, backend 18080, Vite 5173.
@@ -21,6 +24,7 @@ Tests use the `ares_test` database and Redis db 1 (`TEST_*` vars in `.env`).
 ## Commands (from the repository root)
 ```
 docker compose up -d postgres redis                      # whole stack in Docker: README "Quick start"
+set -a; . ./.env; set +a                                  # cargo test reads TEST_* from the environment
 cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 cd backend && cargo run                                   # serves :18080, runs migrations first
 cd backend && cargo run -- create-admin --username <name> # prompts for password

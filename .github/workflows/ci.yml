@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Create .env with throwaway passwords
+        working-directory: .
+        run: |
+          cp .env.example .env
+          owner=$(openssl rand -hex 24); app=$(openssl rand -hex 24)
+          sed -i \
+            -e "s|^POSTGRES_PASSWORD=$|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
+            -e "s|^ARES_OWNER_PASSWORD=$|ARES_OWNER_PASSWORD=$owner|" \
+            -e "s|^ARES_APP_PASSWORD=$|ARES_APP_PASSWORD=$app|" \
+            -e "s|ares_owner:CHANGE_ME|ares_owner:$owner|" \
+            -e "s|ares_app:CHANGE_ME|ares_app:$app|" .env
+
+      # In the background while the backend compiles; "Wait" below makes sure they are up.
+      - name: Start PostgreSQL and Redis
+        working-directory: .
+        run: docker compose up -d postgres redis
+
+      - name: Install Rust
+        working-directory: .
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      # Third-party action, so pinned to a commit. This is v2.9.3.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: backend
+
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --no-run
+
+      - name: Wait for PostgreSQL and Redis
+        working-directory: .
+        run: docker compose up -d --wait postgres redis
+
+      - name: cargo test
+        run: |
+          set -a; . ../.env; set +a
+          cargo test --locked
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # Type check and build. A missing Indonesian translation fails here too.
+      - run: npm run build

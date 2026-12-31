@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust, Axum 0.8, SQLx 0.9, `anthropic` 0.5, reqwest 0.13, React 19, TypeScript.
 
-**Spec:** docs/superpowers/specs/2026-12-30-ai-analyst-profiles-design.md
+**Spec:** docs/design/specs/2026-12-30-ai-analyst-profiles-design.md
 
 ## Global Constraints
 - Never return, log or audit a key. Tests never call a real provider.

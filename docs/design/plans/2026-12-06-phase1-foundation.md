@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust stable 1.100, axum 0.8, tokio, sqlx (postgres, rustls, migrate, uuid, chrono, json), redis (tokio-comp, connection-manager), tower-http, tracing, thiserror, argon2, rand, sha2, base64, clap, dotenvy, serde. React 18, TypeScript, Vite, react-router-dom.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-phase1-foundation-design.md`
+**Spec:** `docs/design/specs/2026-12-06-phase1-foundation-design.md`
 
 ## Global Constraints
 - Files live in `D:\ares`; run cargo, npm and docker from WSL Ubuntu-24.04 at `/mnt/d/ares`, against the native Docker Engine.
