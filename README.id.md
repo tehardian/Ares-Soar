@@ -2,7 +2,7 @@
 
 [English](README.md) · **Bahasa Indonesia**
 
-[![CI](https://github.com/tehardian/Ares/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tehardian/Ares/actions/workflows/ci.yml) ![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
+[![CI](https://github.com/tehardian/Ares-Soar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tehardian/Ares-Soar/actions/workflows/ci.yml) ![Rust](https://img.shields.io/badge/backend-Rust-b7410e) ![React](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-3178c6) ![PostgreSQL](https://img.shields.io/badge/database-PostgreSQL-336791) ![License](https://img.shields.io/badge/license-Apache--2.0-blue) ![Status](https://img.shields.io/badge/status-lab%20project-orange)
 
 **Dari alert Wazuh sampai keputusan: manusia tetap memegang kendali dan setiap langkah tercatat.**
 
@@ -24,7 +24,7 @@ Anda memerlukan **Linux atau WSL2** dengan Docker Engine dan Compose v2. Selebih
 **1. Ambil kodenya dan buat `.env`**
 
 ```sh
-git clone https://github.com/tehardian/Ares.git ares
+git clone https://github.com/tehardian/Ares-Soar.git ares
 cd ares
 [ -f .env ] || cp .env.example .env
 
