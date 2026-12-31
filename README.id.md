@@ -67,7 +67,8 @@ Lalu buka **http://localhost:5173** dan masuk.
 3. **Tambahkan API key** penyedia intelijen ancaman di halaman yang sama, dan model AI di *Analis Keamanan AI*. Semuanya opsional.
 4. **Izinkan sebuah target** di *Pusat Respons*. Selama alamat belum ada di daftar izin, setiap permintaan blokir untuknya ditolak.
 5. **Susun playbook** di *Playbook*; ada contoh untuk memulai.
-6. **Nyalakan insiden otomatis** di *Integrasi* setelah pratinjaunya terlihat wajar, dan pilih playbook untuknya jika mau.
+6. **Nyalakan insiden otomatis** di *Integrasi* setelah pratinjaunya terlihat wajar, dan pilih playbook untuknya jika mau ([panduan](docs/runbooks/automation.id.md)).
+7. **Tambahkan saluran notifikasi** di halaman yang sama supaya tahu ada persetujuan yang menunggu ([panduan](docs/integrations/notifications.id.md)).
 
 ## Tangkapan layar
 
@@ -117,6 +118,7 @@ flowchart TD
     P{Pemeriksaan kebijakan:<br/>target ada di daftar izin<br/>dan tidak dilindungi?}
     P -- Tidak --> X[Ditolak, beserta alasannya]
     P -- Ya --> W[Menunggu di Pusat Respons]
+    W -.-> N[Notifikasi ke<br/>Telegram, Slack atau Jira]
     W --> Q{Admin memutuskan}
     Q -- Tolak --> Y[Ditolak dan dicatat]
     Q -- Setujui --> R[Kebijakan diperiksa lagi]
@@ -148,7 +150,7 @@ Menu hanya menampilkan halaman yang bisa dibuka peran itu, dan server menolak si
 
 **Mendeteksi dan menata**
 - **Alert Wazuh** masuk lewat skrip penerus kecil ([panduan](docs/runbooks/wazuh.md)).
-- **Insiden otomatis** mengelompokkan alert berulang dari host dan IP sumber yang sama. Mati secara bawaan, dengan batas per jam dan pratinjau hasil dari 24 jam terakhir.
+- **Insiden otomatis** mengelompokkan alert berulang dari host dan IP sumber yang sama. Mati secara bawaan, dengan batas per jam dan pratinjau hasil dari 24 jam terakhir ([panduan](docs/runbooks/automation.id.md)).
 - **Insiden** punya status, tingkat keparahan, penanggung jawab, putusan, komentar dan lini masa.
 - **Host, IP dan grafik serangan** disusun dari event yang diterima.
 
@@ -162,6 +164,7 @@ Menu hanya menampilkan halaman yang bisa dibuka peran itu, dan server menolak si
 - **Playbook** menggabungkan cek IP, syarat, ringkasan AI, panggilan Shuffle dan satu permintaan blokir. Susun di antarmuka, atau jelaskan dengan kata biasa dan biarkan AI membuat rancangannya untuk Anda periksa.
 - **Playbook otomatis:** admin bisa memilih satu yang dijalankan ARES pada setiap insiden yang dibukanya, dengan batas harian.
 - **Pusat Respons** untuk persetujuan, verifikasi dan pembatalan.
+- **Notifikasi keluar** ke Telegram, Slack, dan Jira Cloud. Kejadiannya bisa dipilih per saluran, dan keputusan tetap di ARES.
 - **Konektor** mengirim insiden ke TheHive, Cortex atau Shuffle.
 
 **Mengukur**
@@ -179,13 +182,13 @@ Semuanya opsional. Yang belum diatur tampil sebagai *belum dikonfigurasi* dan ti
 | TheHive | Mengekspor insiden menjadi kasus | [Panduan TheHive](docs/integrations/thehive.md) |
 | Cortex | Menjalankan analyzer pada IP sebuah insiden | [Panduan Cortex](docs/integrations/cortex.md) |
 | Shuffle | Mengirim insiden ke workflow, manual atau dari playbook | [Panduan Shuffle](docs/integrations/shuffle.md) |
-| Telegram, Slack, Jira Cloud | Notifikasi tentang persetujuan yang menunggu, insiden, dan kegagalan | [Panduan notifikasi](docs/integrations/notifications.md) |
+| Telegram, Slack, Jira Cloud | Notifikasi tentang persetujuan yang menunggu, insiden, dan kegagalan | [Panduan notifikasi](docs/integrations/notifications.id.md) |
 | VirusTotal, AlienVault OTX, AbuseIPDB | Cek IP | Buat akun di penyedianya, salin API key, lalu tambahkan di *Integrasi* |
 | Model AI | Ringkasan, usulan blokir dan rancangan playbook | Tambahkan profil di *Analis Keamanan AI* |
 
 Untuk analis yang memakai TheHive, Cortex dan Shuffle dari sebuah insiden: lihat [panduan analis](docs/integrations/analyst.id.md).
 
-**Yang keluar dari mesin Anda:** alamat IP dikirim ke penyedia cek IP. Data insiden dikirim ke model AI dan ke TheHive, Cortex atau Shuffle, saat seseorang atau sebuah playbook memakainya. Untuk playbook otomatis, kartu pengaturannya menampilkan daftar tujuan sebelum Anda menyimpan.
+**Yang keluar dari mesin Anda:** alamat IP dikirim ke penyedia cek IP. Data insiden dikirim ke model AI dan ke TheHive, Cortex atau Shuffle, saat seseorang atau sebuah playbook memakainya. Untuk playbook otomatis, kartu pengaturannya menampilkan daftar tujuan sebelum Anda menyimpan. Notifikasi dikirim ke saluran yang ditambahkan admin, tanpa alamat IP dan judul insiden kecuali dinyalakan.
 
 ## Konfigurasi
 

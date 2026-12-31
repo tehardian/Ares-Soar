@@ -1,5 +1,7 @@
 # Notifications
 
+**English** · [Bahasa Indonesia](notifications.id.md)
+
 ARES can send a short message when something needs attention, for example a block that is waiting for approval. It can use **Telegram**, **Slack** and **Jira Cloud**, one or several at once.
 
 Messages only go out. Replying to one, or closing a Jira issue, changes nothing in ARES: decisions are made there.
@@ -7,6 +9,15 @@ Messages only go out. Replying to one, or closing a Jira issue, changes nothing 
 ## What leaves ARES
 
 By default: the incident number, its severity and what happened. The IP address and the incident title are sent only if an admin ticks **Include the IP address and incident title** for that channel. The service stores the messages, and everyone in the chat, channel or project can read them.
+
+## Events you can choose
+
+| Event | When it is sent |
+|---|---|
+| A block is waiting for approval | A new block request, from a person, the AI or a playbook |
+| ARES opened an incident | A new automatic incident. Incidents people create are not sent |
+| A playbook failed | A step failed or was cut off |
+| Verification of a block failed | A block or its rollback did not pass the check |
 
 ## Set up Telegram
 
@@ -55,7 +66,7 @@ ARES works with Jira **Cloud** (`<name>.atlassian.net`), not with a self-hosted 
 4. In ARES: **Integrations** → **Outgoing notifications** → **Add channel**, service **Jira**. Fill in the site, the account's email, the project key, the issue type and the token, then press **Save channel**.
 5. Press **Test**. It checks the login, the project and the issue type **without creating an issue**.
 
-The issue type must be written exactly as Jira shows it, in the language of the site (`Task`, or `Tugas`). If that type has required fields besides the summary, ARES cannot create the issue: choose another type or make the fields optional.
+The issue type must be written exactly as Jira shows it, in the language of the site, for example `Task`. If that type has required fields besides the summary, ARES cannot create the issue: choose another type or make the fields optional.
 
 ## How sending works
 

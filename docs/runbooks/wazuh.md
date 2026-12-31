@@ -53,7 +53,7 @@ systemctl restart wazuh-manager   # or: /var/ossec/bin/wazuh-control restart
 ## 4. Automatic incidents (optional)
 Integrations → **Automatic incidents**. The card shows how many incidents the alerts of the last 24 hours would have made with the chosen settings. Switch it on once that number looks reasonable. Alerts sorted into no incident because of the hourly limit are marked in Live Monitoring.
 
-Switching it off stops new incidents at once; existing ones stay.
+Switching it off stops new incidents at once; existing ones stay. The full guide, including how to test it: [Automatic incidents and playbooks](automation.md).
 
 **Automatic playbook.** On the same card an admin can choose one playbook. ARES starts it one minute after it opens an incident, at most once per incident and up to the daily limit. The card lists which outside services then receive incident data without a click. A run that does not start leaves its reason on the incident's timeline. A block step only asks: ARES is the requester and any admin may approve, including the one who chose the playbook. Use a second admin account if two people must be involved.
 

@@ -67,7 +67,8 @@ Then open **http://localhost:5173** and sign in.
 3. **Add API keys** for the threat-intelligence providers on the same page, and an AI model under *AI Security Analyst*. All of these are optional.
 4. **Allow a target** in the *Response Center*. Until an address is on the allowlist, every block request for it is refused.
 5. **Build a playbook** under *Playbooks*; there is an example to start from.
-6. **Turn on automatic incidents** under *Integrations* once the preview looks reasonable, and choose a playbook for them if you want one.
+6. **Turn on automatic incidents** under *Integrations* once the preview looks reasonable, and choose a playbook for them if you want one ([guide](docs/runbooks/automation.md)).
+7. **Add a notification channel** on the same page to hear about waiting approvals ([guide](docs/integrations/notifications.md)).
 
 ## Screenshots
 
@@ -117,6 +118,7 @@ flowchart TD
     P{Policy check:<br/>target on the allowlist<br/>and not protected?}
     P -- No --> X[Refused, with the reason]
     P -- Yes --> W[Waits in the Response Center]
+    W -.-> N[Notification to<br/>Telegram, Slack or Jira]
     W --> Q{An admin decides}
     Q -- Reject --> Y[Rejected and recorded]
     Q -- Approve --> R[Policy is checked again]
@@ -148,7 +150,7 @@ The menu shows only the pages a role can open, and the server refuses the rest.
 
 **Detect and organize**
 - **Wazuh alerts** arrive through a small forwarder script ([setup guide](docs/runbooks/wazuh.md)).
-- **Automatic incidents** group repeated alerts from the same host and source IP. Off by default, with an hourly limit and a preview of what the last 24 hours would have produced.
+- **Automatic incidents** group repeated alerts from the same host and source IP. Off by default, with an hourly limit and a preview of what the last 24 hours would have produced ([guide](docs/runbooks/automation.md)).
 - **Incidents** have a status, severity, owner, verdict, comments and a timeline.
 - **Hosts, IPs and an attack graph** are built from the events received.
 
@@ -162,6 +164,7 @@ The menu shows only the pages a role can open, and the server refuses the rest.
 - **Playbooks** combine IP lookups, conditions, an AI summary, a Shuffle call and one block request. Build them in the UI, or describe one in plain words and let the AI draft it for you to check.
 - **Automatic playbook:** an admin can choose one that ARES starts on each incident it opens, up to a daily limit.
 - **Response Center** for approvals, verification and rollback.
+- **Outgoing notifications** to Telegram, Slack and Jira Cloud. Choose the events for each channel; decisions stay in ARES.
 - **Connectors** send an incident to TheHive, Cortex or Shuffle.
 
 **Measure**
@@ -185,7 +188,7 @@ All of them are optional. One you have not set up shows as *not configured* and 
 
 Analysts who use TheHive, Cortex and Shuffle from an incident: see the [analyst guide](docs/integrations/analyst.md).
 
-**What leaves your machine:** IP addresses go to the lookup providers. Incident data goes to the AI model and to TheHive, Cortex or Shuffle, when someone uses them or a playbook does. For an automatic playbook, the settings card lists the destinations before you save.
+**What leaves your machine:** IP addresses go to the lookup providers. Incident data goes to the AI model and to TheHive, Cortex or Shuffle, when someone uses them or a playbook does. For an automatic playbook, the settings card lists the destinations before you save. Notifications go to the channels an admin adds, without IP addresses or incident titles unless switched on.
 
 ## Configuration
 
