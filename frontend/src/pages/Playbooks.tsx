@@ -333,6 +333,7 @@ export function useRuns(path: string, version?: unknown) {
 }
 
 function StepResult({ s, automatic }: { s: RunStep; automatic: boolean }) {
+  const staff = useAuth().user?.role !== 'read_only'
   const r = s.result
   return (
     <>
@@ -341,7 +342,7 @@ function StepResult({ s, automatic }: { s: RunStep; automatic: boolean }) {
       {r.found && <p>{tr('found: {what}', { what: trServer(r.found) })}</p>}
       {r.reason && <p className="whitespace-pre-wrap">{trServer(r.reason)}</p>}
       {r.target && <p className="font-mono">{r.target}</p>}
-      {s.status === 'waiting' && <p>{automatic ? tr('Waiting for an admin in the') : tr('Waiting for a second admin in the')} <Link to="/response" className="text-action-text hover:underline">{tr('Response Center')}</Link></p>}
+      {s.status === 'waiting' && <p>{automatic ? tr('Waiting for an admin in the') : tr('Waiting for a second admin in the')} {staff ? <Link to="/response" className="text-action-text hover:underline">{tr('Response Center')}</Link> : tr('Response Center')}</p>}
       {s.error && <p className="text-state-fail">{trServer(s.error)}</p>}
       {s.status === 'interrupted' && <p>{tr('It may have finished in part. Check before you retry.')}</p>}
     </>

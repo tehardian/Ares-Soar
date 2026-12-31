@@ -6,6 +6,8 @@ Cortex runs *analyzers*: small programs that look something up, such as whether 
 
 Already running Cortex? Go to [step 2](#2-create-an-account-for-ares).
 
+**Only an ARES admin can set this up.** Analysts who just use it: see the [analyst guide](analyst.md).
+
 ## 1. Start Cortex
 
 StrangeBee's test stack contains both TheHive and Cortex. Follow steps 1 and 2 of the [TheHive guide](thehive.md); there is nothing extra to install.

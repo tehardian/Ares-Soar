@@ -6,6 +6,8 @@ TheHive is a case-management tool for security teams. ARES can export an inciden
 
 Already running TheHive 5? Go to [step 3](#3-create-an-account-for-ares).
 
+**Only an ARES admin can set this up.** Analysts who just use it: see the [analyst guide](analyst.md).
+
 ## 1. Before you start
 
 - **Memory.** StrangeBee's test stack runs TheHive, Cortex and several helper services. Its limits add up to about 12 GB. On a small machine, stop other stacks first.

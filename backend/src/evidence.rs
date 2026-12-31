@@ -153,9 +153,10 @@ async fn upload(
 
 async fn for_incident(
     State(st): State<AppState>,
-    _: AuthUser,
+    caller: AuthUser,
     Path(incident): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
+    caller.require(HANDLERS)?;
     let items = sqlx::query_as::<_, EvidenceOut>(concat!(
         evidence_select!(),
         "WHERE e.incident_id = $1 ORDER BY e.collected_at"
@@ -167,7 +168,8 @@ async fn for_incident(
     Ok(Json(json!({ "items": items })))
 }
 
-async fn registry(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
+async fn registry(State(st): State<AppState>, caller: AuthUser) -> Result<Json<Value>, AppError> {
+    caller.require(HANDLERS)?;
     // shortcut: newest 500 only, add keyset paging when a lab collects more.
     let items = sqlx::query_as::<_, EvidenceOut>(concat!(
         evidence_select!(),
@@ -191,9 +193,10 @@ struct CustodyOut {
 
 async fn custody(
     State(st): State<AppState>,
-    _: AuthUser,
+    caller: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
+    caller.require(HANDLERS)?;
     let items = sqlx::query_as::<_, CustodyOut>(
         "SELECT id, at, actor_username, action, sha256, note FROM evidence_custody
          WHERE evidence_id = $1 ORDER BY id",

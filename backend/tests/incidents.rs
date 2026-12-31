@@ -402,3 +402,56 @@ async fn timeline_is_append_only() {
         "app role cannot delete incidents"
     );
 }
+
+/// What the read-only role may open. The UI hides the rest (frontend/src/nav.ts); the server refuses it.
+#[tokio::test]
+async fn read_only_sees_incidents_but_not_the_analyst_pages() {
+    let (app, st) = common::test_app().await;
+    let (_, _, a) = session_for(&app, &st, "analyst").await;
+    let (_, _, r) = session_for(&app, &st, "read_only").await;
+    let (_, inc) = create(&app, &a, json!({ "title": "x", "severity": "low" })).await;
+    let id = inc["id"].as_str().unwrap();
+    for path in [
+        "/api/events",
+        "/api/events/stats",
+        "/api/incidents",
+        &format!("/api/incidents/{id}"),
+        &format!("/api/incidents/{id}/analysis"),
+        &format!("/api/incidents/{id}/playbook-runs"),
+        "/api/playbooks",
+        "/api/playbook-runs",
+        "/api/metrics",
+        "/api/graph",
+        "/api/inventory/hosts",
+        "/api/inventory/ips",
+    ] {
+        let (s, _, _) = send(&app, get_with(path, &r)).await;
+        assert_eq!(s, StatusCode::OK, "{path}");
+    }
+    let no_such = uuid::Uuid::new_v4();
+    for path in [
+        "/api/summaries",
+        "/api/intel/enrichments",
+        "/api/evidence",
+        &format!("/api/evidence/{no_such}/custody"),
+        &format!("/api/evidence/{no_such}/download"),
+        &format!("/api/incidents/{id}/evidence"),
+        &format!("/api/incidents/{id}/responses"),
+        &format!("/api/incidents/{id}/playbook-targets"),
+        "/api/response/playbooks",
+        "/api/response/actions",
+        "/api/response/allowlist",
+        "/api/integrations",
+        "/api/settings/auto-incidents",
+        "/api/settings/auto-incidents/preview?enabled=true&min_severity=high&window_minutes=60&max_per_hour=20",
+        "/api/audit",
+        "/api/users",
+    ] {
+        let (s, _, _) = send(&app, get_with(path, &r)).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{path}");
+        if path != "/api/users" {
+            let (s, _, _) = send(&app, get_with(path, &a)).await;
+            assert_ne!(s, StatusCode::FORBIDDEN, "analyst: {path}");
+        }
+    }
+}

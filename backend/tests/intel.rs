@@ -152,14 +152,15 @@ async fn missing_keys_report_not_configured() {
 }
 
 #[tokio::test]
-async fn read_only_reads_history_but_cannot_lookup() {
+async fn read_only_cannot_lookup_but_analysts_read_history() {
     let (app, st) = common::test_app().await;
     let (_, _, c) = session_for(&app, &st, "read_only").await;
     assert_eq!(
         lookup(&app, &c, &public_ip(1)).await.0,
         StatusCode::FORBIDDEN
     );
-    let (s, _, b) = send(&app, get_with("/api/intel/enrichments?limit=5", &c)).await;
+    let (_, _, a) = session_for(&app, &st, "analyst").await;
+    let (s, _, b) = send(&app, get_with("/api/intel/enrichments?limit=5", &a)).await;
     assert_eq!(s, StatusCode::OK);
     assert!(b["items"].is_array());
 }

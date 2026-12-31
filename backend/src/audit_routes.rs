@@ -81,8 +81,9 @@ async fn list(
 
 async fn integrations(
     State(st): State<AppState>,
-    _caller: AuthUser,
+    caller: AuthUser,
 ) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     // An integration's events carry its name as source, so the newest one is its last delivery.
     let last: Vec<(String, DateTime<Utc>)> =
         sqlx::query_as("SELECT source, max(received_at) FROM events GROUP BY source")

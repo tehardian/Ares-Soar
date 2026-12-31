@@ -131,9 +131,10 @@ Seseorang tidak pernah bisa menyetujui permintaannya sendiri, jadi blokir biasan
 
 ### Yang bisa dilakukan tiap peran
 
-| | Hanya lihat | Analis | Admin |
+| | Hanya baca | Analis | Admin |
 |---|:---:|:---:|:---:|
 | Melihat event, insiden, playbook dan metrik | ✓ | ✓ | ✓ |
+| Membuka halaman AI, intelijen ancaman, bukti, respons dan integrasi | | ✓ | ✓ |
 | Mengerjakan insiden, menambah bukti, membaca log audit | | ✓ | ✓ |
 | Memeriksa IP, meminta ringkasan atau usulan AI | | ✓ | ✓ |
 | Menjalankan playbook, meminta blokir | | ✓ | ✓ |
@@ -141,7 +142,7 @@ Seseorang tidak pernah bisa menyetujui permintaannya sendiri, jadi blokir biasan
 | Menyusun playbook dan mengatur daftar izin target | | | ✓ |
 | Mengatur pengguna, integrasi, model AI dan otomatisasi | | | ✓ |
 
-Hak akses ini ditegakkan oleh server, bukan hanya oleh tampilan.
+Menu hanya menampilkan halaman yang bisa dibuka peran itu, dan server menolak sisanya.
 
 ## Fitur
 
@@ -170,7 +171,7 @@ Antarmukanya punya tema gelap dan cerah, dalam bahasa Inggris dan Indonesia.
 
 ## Integrasi
 
-Semuanya opsional. Yang belum diatur tampil sebagai *belum dikonfigurasi* dan tidak mengganggu yang lain. Panduannya berbahasa Inggris.
+Semuanya opsional. Yang belum diatur tampil sebagai *belum dikonfigurasi* dan tidak mengganggu yang lain. Panduan pemasangannya berbahasa Inggris.
 
 | Layanan | Kegunaannya di ARES | Cara mengaturnya |
 |---|---|---|
@@ -180,6 +181,8 @@ Semuanya opsional. Yang belum diatur tampil sebagai *belum dikonfigurasi* dan ti
 | Shuffle | Mengirim insiden ke workflow, manual atau dari playbook | [Panduan Shuffle](docs/integrations/shuffle.md) |
 | VirusTotal, AlienVault OTX, AbuseIPDB | Cek IP | Buat akun di penyedianya, salin API key, lalu tambahkan di *Integrasi* |
 | Model AI | Ringkasan, usulan blokir dan rancangan playbook | Tambahkan profil di *Analis Keamanan AI* |
+
+Untuk analis yang memakai TheHive, Cortex dan Shuffle dari sebuah insiden: lihat [panduan analis](docs/integrations/analyst.id.md).
 
 **Yang keluar dari mesin Anda:** alamat IP dikirim ke penyedia cek IP. Data insiden dikirim ke model AI dan ke TheHive, Cortex atau Shuffle, saat seseorang atau sebuah playbook memakainya. Untuk playbook otomatis, kartu pengaturannya menampilkan daftar tujuan sebelum Anda menyimpan.
 

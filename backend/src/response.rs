@@ -48,14 +48,15 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-async fn playbooks(_: AuthUser) -> Json<Value> {
-    Json(json!({ "items": [{
+async fn playbooks(caller: AuthUser) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
+    Ok(Json(json!({ "items": [{
         "id": "block-ip",
         "name": "Block IP (dry run)",
         "action": "block_ip",
         "modes": ["dry_run"],
         "description": "Simulates adding the IP to a firewall blocklist, verifies it, and can roll it back. Touches no real system."
-    }] }))
+    }] })))
 }
 
 // ---------- allowlist ----------
@@ -69,7 +70,8 @@ struct AllowOut {
     created_at: DateTime<Utc>,
 }
 
-async fn allowlist(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
+async fn allowlist(State(st): State<AppState>, caller: AuthUser) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     let items = sqlx::query_as::<_, AllowOut>(
         "SELECT l.id, l.target::text AS target, l.note, u.username::text AS created_by_username, l.created_at
          FROM response_allowlist l JOIN users u ON u.id = l.created_by ORDER BY l.target",
@@ -426,9 +428,10 @@ struct ListQuery {
 
 async fn list(
     State(st): State<AppState>,
-    _: AuthUser,
+    caller: AuthUser,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     if let Some(s) = &q.status {
         one_of("status", s, STATUSES)?;
     }
@@ -446,9 +449,10 @@ async fn list(
 
 async fn for_incident(
     State(st): State<AppState>,
-    _: AuthUser,
+    caller: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     let items = sqlx::query_as::<_, ActionOut>(concat!(
         action_select!(),
         "WHERE a.incident_id = $1 ORDER BY a.requested_at DESC LIMIT 200"

@@ -152,7 +152,7 @@ async fn not_configured_answers_503() {
 async fn health_and_stats_reflect_ingest() {
     let (app, st) = common::test_app().await;
     send(&app, post(&alert(), Some(WAZUH_TOKEN))).await;
-    let (_, _, c) = session_for(&app, &st, "read_only").await;
+    let (_, _, c) = session_for(&app, &st, "analyst").await;
     let (_, _, list) = send(&app, get_with("/api/integrations", &c)).await;
     let w = list
         .as_array()

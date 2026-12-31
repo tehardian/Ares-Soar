@@ -54,7 +54,7 @@ async fn audit_view_is_audited() {
 #[tokio::test]
 async fn integration_status_follows_test_config() {
     let (app, st) = common::test_app().await;
-    let (_, _, c) = session_for(&app, &st, "read_only").await;
+    let (_, _, c) = session_for(&app, &st, "analyst").await;
     let (s, _, b) = send(&app, get_with("/api/integrations", &c)).await;
     assert_eq!(s, StatusCode::OK);
     let list = b.as_array().unwrap();

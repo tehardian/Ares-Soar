@@ -570,7 +570,8 @@ async fn limited(db: &mut PgConnection) -> Result<i64, AppError> {
     .map_err(db_err)
 }
 
-async fn read(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
+async fn read(State(st): State<AppState>, caller: AuthUser) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     let mut db = st.db.acquire().await.map_err(db_err)?;
     let s = load(&mut db).await?;
     let (by, at, runs_limited): (Option<String>, Option<DateTime<Utc>>, i64) = sqlx::query_as(
@@ -666,9 +667,10 @@ async fn update(
 /// What these settings would have made of the last 24 hours, starting without any incidents.
 async fn preview(
     State(st): State<AppState>,
-    _: AuthUser,
+    caller: AuthUser,
     Query(s): Query<Settings>,
 ) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     s.validate()?;
     let alerts = sqlx::query_as::<_, Alert>(concat!(
         alert_select!(),

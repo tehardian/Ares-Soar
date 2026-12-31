@@ -134,6 +134,7 @@ A person can never approve their own request, so a block normally involves two p
 | | Read-only | Analyst | Admin |
 |---|:---:|:---:|:---:|
 | View events, incidents, playbooks and metrics | ✓ | ✓ | ✓ |
+| Open the pages for AI, threat intelligence, evidence, responses and integrations | | ✓ | ✓ |
 | Work on incidents, add evidence, read the audit log | | ✓ | ✓ |
 | Look up IPs, ask for an AI summary or proposal | | ✓ | ✓ |
 | Start a playbook, request a block | | ✓ | ✓ |
@@ -141,7 +142,7 @@ A person can never approve their own request, so a block normally involves two p
 | Build playbooks and manage the target allowlist | | | ✓ |
 | Manage users, integrations, AI models and automation | | | ✓ |
 
-The server enforces these permissions, not just the UI.
+The menu shows only the pages a role can open, and the server refuses the rest.
 
 ## Features
 
@@ -180,6 +181,8 @@ All of them are optional. One you have not set up shows as *not configured* and 
 | Shuffle | Send an incident to a workflow, by hand or from a playbook | [Shuffle guide](docs/integrations/shuffle.md) |
 | VirusTotal, AlienVault OTX, AbuseIPDB | IP lookups | Create an account with the provider, copy its API key, and add it under *Integrations* |
 | AI model | Summaries, block proposals and playbook drafts | Add a profile under *AI Security Analyst* |
+
+Analysts who use TheHive, Cortex and Shuffle from an incident: see the [analyst guide](docs/integrations/analyst.md).
 
 **What leaves your machine:** IP addresses go to the lookup providers. Incident data goes to the AI model and to TheHive, Cortex or Shuffle, when someone uses them or a playbook does. For an automatic playbook, the settings card lists the destinations before you save.
 

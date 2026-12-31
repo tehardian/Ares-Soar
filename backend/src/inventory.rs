@@ -13,6 +13,7 @@ use crate::app::AppState;
 use crate::auth::AuthUser;
 use crate::error::AppError;
 use crate::events::db_err;
+use crate::users::model::Role;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -116,7 +117,8 @@ struct Summary {
     model: Option<String>,
 }
 
-async fn summaries(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
+async fn summaries(State(st): State<AppState>, caller: AuthUser) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     let items = sqlx::query_as::<_, Summary>(
         "SELECT t.at, t.actor_username, t.body, i.id AS incident_id, i.number::bigint AS number, i.title,
                 t.data->>'model' AS model
@@ -127,7 +129,7 @@ async fn summaries(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value
     .await
     .map_err(db_err)?;
     use crate::llm_profiles::{Active, active};
-    // Every role sees where a summary would send incident data.
+    // Analysts see where a summary would send incident data.
     Ok(Json(match active(&st).await? {
         Active::Ready(t) => json!({ "configured": true, "profile": t.name, "provider": t.provider,
             "model": t.model, "destination": t.base_url, "problem": null, "items": items }),

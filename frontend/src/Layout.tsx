@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { LogOut, Menu } from 'lucide-react'
 import { ROLE_LABEL } from './api'
 import { useAuth } from './auth'
 import { tr } from './i18n'
-import { ALL_ITEMS, NAV } from './nav'
+import { ALL_ITEMS, NAV, mayOpen } from './nav'
 import { PrefButtons } from './prefs'
-import { Badge, Button, StatusDot } from './ui'
+import { Badge, Button, EmptyState, StatusDot } from './ui'
 
 type Ready = { ok: boolean | null; detail: string }
 
@@ -59,7 +59,7 @@ export function Layout() {
         </div>
         <div className="space-y-3 px-2 py-3">
           {NAV.map((g) => {
-            const items = g.items.filter((i) => !i.roles || i.roles.includes(user.role))
+            const items = g.items.filter((i) => mayOpen(i, user.role))
             if (items.length === 0) return null
             return (
               <div key={g.group}>
@@ -108,7 +108,15 @@ export function Layout() {
 
       <main className="p-4 lg:p-6">
         <div className="mx-auto max-w-7xl">
-          <Outlet />
+          {current && !mayOpen(current, user.role) ? (
+            <EmptyState
+              title={tr('Your role cannot open this page')}
+              hint={tr('You are signed in as {name} ({role}). An admin can change your role.', { name: user.username, role: ROLE_LABEL[user.role] })}
+              action={<Link to="/" className="text-action-text hover:underline">{tr('Overview')}</Link>}
+            />
+          ) : (
+            <Outlet />
+          )}
         </div>
       </main>
     </div>

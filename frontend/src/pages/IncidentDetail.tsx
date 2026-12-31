@@ -76,7 +76,8 @@ export function IncidentDetail() {
 
   if (!d) return error ? <ErrorNote>{error}</ErrorNote> : <Loading />
   const inc = d.incident
-  const canWrite = user?.role !== 'read_only' && inc.status !== 'closed'
+  const staff = user?.role !== 'read_only'
+  const canWrite = staff && inc.status !== 'closed'
 
   return (
     <div className="space-y-4">
@@ -167,15 +168,15 @@ export function IncidentDetail() {
           </Card>
           <IncidentAnalysis id={inc.id} canWrite={canWrite} version={d.timeline.length} onChanged={load} />
           <IncidentPlaybooks id={inc.id} canWrite={canWrite} version={d.timeline.length} onChanged={load} />
-          <IncidentResponse
+          {staff && <IncidentResponse
             id={inc.id}
             ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]}
             canWrite={canWrite}
             version={d.timeline.length}
             onChanged={load}
-          />
-          <IncidentEvidence id={inc.id} canWrite={canWrite} onChanged={load} />
-          <IncidentConnectors id={inc.id} ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]} canWrite={canWrite} onChanged={load} />
+          />}
+          {staff && <IncidentEvidence id={inc.id} canWrite={canWrite} onChanged={load} />}
+          {staff && <IncidentConnectors id={inc.id} ips={[...new Set(d.events.flatMap((e) => [e.src_ip, e.dst_ip]).filter((ip): ip is string => !!ip))]} canWrite={canWrite} onChanged={load} />}
         </div>
 
         <Card title={tr('Details')} className="h-fit">

@@ -76,11 +76,10 @@ fn failed(b: &Value) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn allowlist_is_admin_managed_and_readable() {
+async fn allowlist_is_admin_managed_and_readable_by_analysts() {
     let (app, st) = common::test_app().await;
     let (_, _, admin) = session_for(&app, &st, "admin").await;
     let (_, _, analyst) = session_for(&app, &st, "analyst").await;
-    let (_, _, ro) = session_for(&app, &st, "read_only").await;
     let ip = public_ip(7);
     let (s, _) = post(
         &app,
@@ -109,7 +108,7 @@ async fn allowlist_is_admin_managed_and_readable() {
         assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
     }
     let id = allow(&app, &admin, &format!("{ip}/32")).await;
-    let (s, _, b) = send(&app, get_with("/api/response/allowlist", &ro)).await;
+    let (s, _, b) = send(&app, get_with("/api/response/allowlist", &analyst)).await;
     assert_eq!(s, StatusCode::OK);
     assert!(b["items"].as_array().unwrap().iter().any(|i| i["id"] == id));
     let (s, _, _) = send(
@@ -123,7 +122,7 @@ async fn allowlist_is_admin_managed_and_readable() {
     )
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _, b) = send(&app, get_with("/api/response/playbooks", &ro)).await;
+    let (s, _, b) = send(&app, get_with("/api/response/playbooks", &analyst)).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(b["items"][0]["id"], "block-ip");
 }

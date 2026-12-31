@@ -20,8 +20,8 @@ export function Incidents() {
   const [limited, setLimited] = useState(0)
 
   useEffect(() => {
-    api<AutoIncidentState>('/api/settings/auto-incidents').then((a) => setLimited(a.limited_last_hour)).catch(() => {})
-  }, [])
+    if (canWrite) api<AutoIncidentState>('/api/settings/auto-incidents').then((a) => setLimited(a.limited_last_hour)).catch(() => {})
+  }, [canWrite])
 
   const load = useCallback(
     async (before: string | null) => {

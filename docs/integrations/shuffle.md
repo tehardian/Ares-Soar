@@ -6,6 +6,8 @@ Shuffle is an automation tool in which you draw a workflow from blocks, for exam
 
 Already running Shuffle, or using its cloud version? Go to [step 3](#3-create-a-workflow-with-a-webhook).
 
+**Only an ARES admin can set this up.** Analysts who just use it: see the [analyst guide](analyst.md).
+
 ## 1. Before you start
 
 - **Memory.** At least 4 GB free.

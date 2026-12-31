@@ -1,27 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
+import { useAuth } from '../auth'
 import { tr } from '../i18n'
 import { Card, EmptyState, Loading, PageHeader, ErrorNote } from '../ui'
 import { RunList, useRuns } from './Playbooks'
 import { ActionsTable, type ResponseAction } from './Response'
 
-function useActions() {
+function useActions(on: boolean) {
   const [actions, setActions] = useState<ResponseAction[] | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(() => {
-    api<{ items: ResponseAction[] }>('/api/response/actions?limit=100').then((r) => setActions(r.items)).catch((e) => setError(e.message))
-  }, [])
+    if (on) api<{ items: ResponseAction[] }>('/api/response/actions?limit=100').then((r) => setActions(r.items)).catch((e) => setError(e.message))
+  }, [on])
   useEffect(load, [load])
   return { actions, error, load }
 }
 
 export function WorkflowExecutions() {
-  const { actions, error, load } = useActions()
+  const staff = useAuth().user?.role !== 'read_only'
+  const { actions, error, load } = useActions(staff)
   const { runs, error: runsError, load: loadRuns } = useRuns('/api/playbook-runs?limit=50')
   const ran = actions?.filter((a) => a.executed_at) ?? []
   return (
     <div className="space-y-4">
-      <PageHeader title={tr('Workflow Executions')} subtitle={tr('Playbook runs step by step, and the response actions that executed')} />
+      <PageHeader title={tr('Workflow Executions')} subtitle={staff ? tr('Playbook runs step by step, and the response actions that executed') : tr('Playbook runs step by step')} />
       {error && <ErrorNote>{error}</ErrorNote>}
       <Card title={tr('Playbook runs')}>
         {runsError && <ErrorNote className="mb-3">{runsError}</ErrorNote>}
@@ -33,7 +35,7 @@ export function WorkflowExecutions() {
           <RunList runs={runs} onChanged={loadRuns} showIncident />
         )}
       </Card>
-      <Card title={actions ? `${tr('Executed response actions')} (${ran.length})` : tr('Executed response actions')}>
+      {staff && <Card title={actions ? `${tr('Executed response actions')} (${ran.length})` : tr('Executed response actions')}>
         {!actions ? (
           !error && <Loading />
         ) : ran.length === 0 ? (
@@ -41,7 +43,7 @@ export function WorkflowExecutions() {
         ) : (
           <ActionsTable items={ran} onChanged={load} showIncident />
         )}
-      </Card>
+      </Card>}
     </div>
   )
 }

@@ -411,9 +411,10 @@ struct HistoryRow {
 
 async fn history(
     State(st): State<AppState>,
-    _caller: AuthUser,
+    caller: AuthUser,
     Query(q): Query<HistoryQ>,
 ) -> Result<Json<Value>, AppError> {
+    caller.require(&[Role::Admin, Role::Analyst])?;
     let limit = limit_of(q.limit);
     let items = sqlx::query_as::<_, HistoryRow>(
         "SELECT id, host(indicator) AS ip, provider, looked_up_at, status, verdict, score, summary, error

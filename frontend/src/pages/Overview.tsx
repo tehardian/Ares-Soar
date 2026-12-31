@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { tr, trServer, trState } from '../i18n'
+import { useAuth } from '../auth'
 import { useReady } from '../Layout'
 import { Badge, Card, EmptyState, Loading, Metric, PageHeader, SeverityMark, StatusDot, ErrorNote } from '../ui'
 import { INTEGRATION_LABEL, SEVERITIES, dur, type Integration, type Measure, type Metrics, type Severity } from '../soc'
@@ -20,6 +21,7 @@ const missing = (v: null | undefined) => (v === undefined ? tr('Loading…') : t
 
 export function Overview() {
   const ready = useReady()
+  const staff = useAuth().user?.role !== 'read_only'
   const [integrations, setIntegrations] = useState<Integration[] | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<Record<Severity, number> | null>()
@@ -27,7 +29,7 @@ export function Overview() {
   const [metrics, setMetrics] = useState<Metrics | null>()
 
   useEffect(() => {
-    api<Integration[]>('/api/integrations').then(setIntegrations).catch((e) => setError(e.message))
+    if (staff) api<Integration[]>('/api/integrations').then(setIntegrations).catch((e) => setError(e.message))
     api<{ open_by_severity: Record<Severity, number> }>('/api/incidents/stats')
       .then((s) => setOpen(s.open_by_severity))
       .catch(() => setOpen(null))
@@ -35,7 +37,7 @@ export function Overview() {
     api<{ last_24h: number }>('/api/events/stats')
       .then((s) => setEvents24h(s.last_24h))
       .catch(() => setEvents24h(null))
-  }, [])
+  }, [staff])
   const openTotal = open && SEVERITIES.reduce((n, s) => n + open[s], 0)
 
   return (
@@ -80,7 +82,7 @@ export function Overview() {
         </Card>
       </div>
 
-      <Card title={tr('Integrations')} action={view('/integrations')}>
+      {staff && <Card title={tr('Integrations')} action={view('/integrations')}>
         {error && <ErrorNote>{error}</ErrorNote>}
         {!integrations && !error && <Loading />}
         {integrations?.length === 0 && <EmptyState title={tr('No integrations defined')} />}
@@ -94,7 +96,7 @@ export function Overview() {
             ))}
           </ul>
         )}
-      </Card>
+      </Card>}
     </div>
   )
 }
