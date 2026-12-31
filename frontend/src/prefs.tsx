@@ -23,7 +23,7 @@ const useTheme = () =>
     return () => listeners.delete(f)
   }, current)
 
-/** Quick switches for the top bar. */
+/** Quick switches for the top bar. Each shows what a click changes to, not the current state. */
 export function PrefButtons() {
   const theme = useTheme()
   const themeLabel = theme === 'dark' ? tr('Switch to light theme') : tr('Switch to dark theme')
@@ -31,11 +31,11 @@ export function PrefButtons() {
   const other = lang === 'en' ? 'Ganti ke Bahasa Indonesia' : 'Switch to English'
   return (
     <div className="flex items-center">
-      <Button type="button" variant="ghost" className="px-2!" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={themeLabel} title={themeLabel}>
-        {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
+      <Button type="button" variant="ghost" className="gap-1.5! px-2!" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={themeLabel} title={themeLabel}>
+        {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />} <span className="text-xs">{theme === 'dark' ? tr('Light') : tr('Dark')}</span>
       </Button>
       <Button type="button" variant="ghost" className="gap-1.5! px-2!" onClick={() => setLang(lang === 'en' ? 'id' : 'en')} aria-label={other} title={other}>
-        <Languages aria-hidden /> <span className="font-mono text-[11px] uppercase">{lang}</span>
+        <Languages aria-hidden /> <span className="text-xs">{lang === 'en' ? 'Indonesia' : 'English'}</span>
       </Button>
     </div>
   )
