@@ -2,6 +2,7 @@ mod common;
 use axum::http::StatusCode;
 use common::{TEST_PASSWORD, cookie_of, create_user, json_req, login, rand_ip, send};
 use redis::AsyncCommands;
+use std::time::Duration;
 
 #[tokio::test]
 async fn login_ok_sets_cookie() {
@@ -267,51 +268,33 @@ async fn rate_limit_attempt_is_atomic() {
     assert_eq!(allowed, 5);
 }
 
-/// Single-threaded runtime: if Argon2 ran on the async thread, six logins would take ~6x one hash.
-#[tokio::test]
-async fn argon2_does_not_block_async_runtime() {
-    let (app, st) = common::test_app().await;
-    let hash = ares_backend::auth::password::hash(TEST_PASSWORD).unwrap();
-    let t = std::time::Instant::now();
-    ares_backend::auth::password::verify(TEST_PASSWORD, &hash);
-    let one = t.elapsed();
+/// The only blocking thread is held, so a login that hashes there has to wait for it. If Argon2 ran
+/// on the async thread instead, the login would finish by itself. Does not depend on CPU speed.
+#[test]
+fn argon2_does_not_block_async_runtime() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let (app, st) = common::test_app().await;
+        let known = create_user(&st, "analyst").await.1;
+        let unknown = format!("{known}-missing");
+        for name in [known, unknown] {
+            let attempt = || send(&app, login(&name, "wrong-password-123", &rand_ip()));
+            // Opens the connections first: DNS lookups use the blocking thread too.
+            assert_eq!(attempt().await.0, StatusCode::UNAUTHORIZED);
 
-    let mut users = Vec::new();
-    for _ in 0..6 {
-        users.push(create_user(&st, "analyst").await.1);
-    }
-    let round = |users: Vec<String>| {
-        users
-            .into_iter()
-            .map(|n| {
-                let app = app.clone();
-                tokio::spawn(async move {
-                    send(&app, login(&n, "wrong-password-123", &rand_ip()))
-                        .await
-                        .0
-                })
-            })
-            .collect::<Vec<_>>()
-    };
-    // Warm-up: opens the DB pool connections (SCRAM auth is CPU work) outside the measurement.
-    for task in round(users.clone()) {
-        task.await.unwrap();
-    }
-    let t = std::time::Instant::now();
-    let tasks: Vec<_> = users
-        .into_iter()
-        .map(|n| {
-            let app = app.clone();
-            tokio::spawn(async move {
-                send(&app, login(&n, "wrong-password-123", &rand_ip()))
-                    .await
-                    .0
-            })
-        })
-        .collect();
-    for task in tasks {
-        assert_eq!(task.await.unwrap(), StatusCode::UNAUTHORIZED);
-    }
-    let all = t.elapsed();
-    assert!(all < one * 4, "6 logins took {all:?}, one hash {one:?}");
+            let (release, held) = std::sync::mpsc::channel::<()>();
+            let blocker = tokio::task::spawn_blocking(move || held.recv());
+            let mut pending = std::pin::pin!(attempt());
+            let early = tokio::time::timeout(Duration::from_secs(2), &mut pending).await;
+            assert!(early.is_err(), "password was hashed on the async thread");
+
+            release.send(()).unwrap();
+            blocker.await.unwrap().unwrap();
+            assert_eq!(pending.await.0, StatusCode::UNAUTHORIZED);
+        }
+    });
 }
