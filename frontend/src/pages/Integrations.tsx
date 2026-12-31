@@ -10,6 +10,7 @@ import { IntelSettings } from './IntelSettings'
 import { NotificationSettings } from './NotificationSettings'
 
 const CTI = { does: tr('Enriches public IPs on incidents and lookups.'), setup: tr('An admin adds the API key on the card above, or in .env.') }
+const NOTIFY = { does: tr('Sends short messages about approvals, incidents and failures.'), setup: tr('An admin adds a channel on the card above.') }
 // What each integration does in ARES today, and how to switch it on.
 const ROLE: Record<string, { does: string; setup: string }> = {
   wazuh: { does: tr('Pushes alerts into ARES as events.'), setup: tr('An admin creates a token on the card above, then follows docs/runbooks/wazuh.md') },
@@ -19,7 +20,9 @@ const ROLE: Record<string, { does: string; setup: string }> = {
   thehive: { does: tr('Exports an incident as a TheHive case, from the incident page.'), setup: tr('An admin sets it up on the card above, or in .env.') },
   cortex: { does: tr("Runs the configured analyzer on an incident's IP, from the incident page."), setup: tr('An admin sets it up on the card above, or in .env.') },
   shuffle: { does: tr('Sends incident context to a Shuffle workflow webhook. It never runs containment.'), setup: tr('An admin sets it up on the card above, or in .env.') },
-  telegram: { does: tr('Sends short messages about approvals, incidents and failures.'), setup: tr('An admin adds a channel on the card above.') },
+  telegram: NOTIFY,
+  slack: NOTIFY,
+  jira: NOTIFY,
   anthropic: { does: tr('Writes AI incident summaries on request (assistance, not evidence).'), setup: tr('An admin adds a model profile on the AI Security Analyst page.') },
 }
 

@@ -58,7 +58,7 @@ async fn integration_status_follows_test_config() {
     let (s, _, b) = send(&app, get_with("/api/integrations", &c)).await;
     assert_eq!(s, StatusCode::OK);
     let list = b.as_array().unwrap();
-    assert_eq!(list.len(), 9);
+    assert_eq!(list.len(), 11);
     for i in list {
         let on = [
             "wazuh",

@@ -7,11 +7,13 @@ import { when } from '../soc'
 
 const EVENTS = ['approval_waiting', 'incident_opened', 'playbook_failed', 'verification_failed'] as const
 type Event = (typeof EVENTS)[number]
+type Kind = 'telegram' | 'slack' | 'jira'
 type Channel = {
   id: string
   name: string
-  kind: 'telegram'
-  config: { chat_id: string }
+  kind: Kind
+  /** Telegram: chat_id. Jira: the other four. Slack: nothing. */
+  config: { chat_id?: string; site?: string; email?: string; project?: string; issue_type?: string }
   secret_readable: boolean
   secret_last4: string | null
   enabled: boolean
@@ -23,7 +25,7 @@ type Channel = {
   updated_by_username: string | null
   updated_at: string
 }
-type Status = 'queued' | 'sending' | 'sent' | 'failed' | 'dropped' | 'held'
+type Status = 'queued' | 'sending' | 'sent' | 'failed' | 'dropped' | 'held' | 'unknown'
 type Sent = {
   id: string
   channel: string
@@ -46,6 +48,25 @@ const EVENT: Record<Event, Key> = {
   playbook_failed: 'A playbook failed',
   verification_failed: 'Verification of a block failed',
 }
+const KIND: Record<Kind, { name: string; secret: Key; hint: Key; tested: Key; events: Event[] }> = {
+  telegram: {
+    name: 'Telegram', secret: 'Bot token', tested: 'Test message sent. Check Telegram.',
+    hint: 'From @BotFather in Telegram. How to get both: docs/integrations/notifications.md',
+    events: ['approval_waiting', 'playbook_failed', 'verification_failed'],
+  },
+  slack: {
+    name: 'Slack', secret: 'Webhook URL', tested: 'Test message sent. Check Slack.',
+    hint: 'Anyone with this URL can post to the channel. How to make one: docs/integrations/notifications.md',
+    events: [...EVENTS],
+  },
+  jira: {
+    name: 'Jira', secret: 'API token', tested: 'Login, project and issue type are correct. No issue was created.',
+    hint: 'From the Atlassian account settings. How to make one: docs/integrations/notifications.md',
+    events: ['incident_opened'],
+  },
+}
+const where = ({ kind, config: x }: Channel) =>
+  kind === 'telegram' ? `${tr('Chat ID')}: ${x.chat_id}` : kind === 'jira' ? `${x.site}.atlassian.net · ${x.project} · ${x.issue_type}` : 'hooks.slack.com/…'
 const STATUS: Record<Status, [Tone, Key]> = {
   queued: ['neutral', 'Waiting'],
   sending: ['signal', 'Sending'],
@@ -53,6 +74,7 @@ const STATUS: Record<Status, [Tone, Key]> = {
   failed: ['fail', 'Not sent'],
   dropped: ['neutral', 'Cancelled'],
   held: ['neutral', 'Held back'],
+  unknown: ['neutral', 'Uncertain'],
 }
 
 /** Health from the last real message or test; never a guess. */
@@ -66,11 +88,15 @@ function health(c: Channel): [Tone, Key] {
 function ChannelForm({ c, encryptionReady, onDone }: { c: Channel | null; encryptionReady: boolean; onDone: (saved: boolean) => void }) {
   const [f, setF] = useState({
     name: c?.name ?? '',
-    kind: c?.kind ?? 'telegram',
+    kind: c?.kind ?? ('telegram' as Kind),
     chat_id: c?.config.chat_id ?? '',
+    site: c?.config.site ? `${c.config.site}.atlassian.net` : '',
+    email: c?.config.email ?? '',
+    project: c?.config.project ?? '',
+    issue_type: c?.config.issue_type ?? 'Task',
     secret: '',
     enabled: c?.enabled ?? true,
-    events: c?.events ?? (['approval_waiting', 'playbook_failed', 'verification_failed'] as Event[]),
+    events: c?.events ?? KIND.telegram.events,
     include_details: c?.include_details ?? false,
     lang: c?.lang ?? lang,
     max_per_hour: c?.max_per_hour ?? 20,
@@ -78,6 +104,7 @@ function ChannelForm({ c, encryptionReady, onDone }: { c: Channel | null; encryp
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (patch: Partial<typeof f>) => setF((old) => ({ ...old, ...patch }))
+  const kind = KIND[f.kind]
   const title = c ? tr('Edit {name}', { name: c.name }) : tr('New notification channel')
 
   async function save(e: FormEvent) {
@@ -103,25 +130,50 @@ function ChannelForm({ c, encryptionReady, onDone }: { c: Channel | null; encryp
         </label>
         <label>
           <span className={label}>{tr('Service')}</span>
-          <select className={field} value={f.kind} disabled={!!c} onChange={(e) => set({ kind: e.target.value as Channel['kind'] })}>
-            <option value="telegram">Telegram</option>
-            <option disabled>{tr('{name} (not available yet)', { name: 'Slack' })}</option>
-            <option disabled>{tr('{name} (not available yet)', { name: 'Jira' })}</option>
+          <select
+            className={field} value={f.kind} disabled={!!c}
+            onChange={(e) => { const k = e.target.value as Kind; set({ kind: k, secret: '', events: KIND[k].events }) }}
+          >
+            {(Object.keys(KIND) as Kind[]).map((k) => <option key={k} value={k}>{KIND[k].name}</option>)}
           </select>
         </label>
-        <label>
-          <span className={label}>{tr('Bot token')}</span>
+        {f.kind === 'jira' && (
+          <>
+            <label>
+              <span className={label}>{tr('Site')}</span>
+              <input className={`${field} font-mono text-xs`} required maxLength={100} value={f.site} onChange={(e) => set({ site: e.target.value })} placeholder="example.atlassian.net" />
+            </label>
+            <label>
+              <span className={label}>{tr('Account email')}</span>
+              <input className={field} type="email" autoComplete="off" required maxLength={254} value={f.email} onChange={(e) => set({ email: e.target.value })} />
+            </label>
+            <label>
+              <span className={label}>{tr('Project key')}</span>
+              <input className={`${field} font-mono text-xs`} required maxLength={32} value={f.project} onChange={(e) => set({ project: e.target.value.toUpperCase() })} placeholder="SOC" />
+              <span className="mt-1 block text-xs text-ink-2">{tr('The short code before the issue number, as in SOC-12.')}</span>
+            </label>
+            <label>
+              <span className={label}>{tr('Issue type')}</span>
+              <input className={field} required maxLength={60} value={f.issue_type} onChange={(e) => set({ issue_type: e.target.value })} placeholder="Task" />
+              <span className="mt-1 block text-xs text-ink-2">{tr('Exactly as Jira shows it, in the language of the site.')}</span>
+            </label>
+          </>
+        )}
+        <label className={f.kind === 'telegram' ? '' : 'sm:col-span-2'}>
+          <span className={label}>{tr(kind.secret)}</span>
           <input
-            className={field} type="password" autoComplete="off" required={!c} maxLength={128} disabled={!encryptionReady} value={f.secret} onChange={(e) => set({ secret: e.target.value })}
+            className={field} type="password" autoComplete="off" required={!c} maxLength={512} disabled={!encryptionReady} value={f.secret} onChange={(e) => set({ secret: e.target.value })}
             placeholder={!encryptionReady ? tr('Set ENCRYPTION_KEY in .env to store keys') : c ? tr('Leave empty to keep the current key') : ''}
           />
-          <span className="mt-1 block text-xs text-ink-2">{tr('From @BotFather in Telegram. How to get both: docs/integrations/notifications.md')}</span>
+          <span className="mt-1 block text-xs text-ink-2">{tr(kind.hint)}</span>
         </label>
-        <label>
-          <span className={label}>{tr('Chat ID')}</span>
-          <input className={`${field} font-mono text-xs`} required maxLength={33} value={f.chat_id} onChange={(e) => set({ chat_id: e.target.value })} placeholder="123456789" />
-          <span className="mt-1 block text-xs text-ink-2">{tr('Everyone in this chat can read the messages.')}</span>
-        </label>
+        {f.kind === 'telegram' && (
+          <label>
+            <span className={label}>{tr('Chat ID')}</span>
+            <input className={`${field} font-mono text-xs`} required maxLength={33} value={f.chat_id} onChange={(e) => set({ chat_id: e.target.value })} placeholder="123456789" />
+            <span className="mt-1 block text-xs text-ink-2">{tr('Everyone in this chat can read the messages.')}</span>
+          </label>
+        )}
       </div>
       <fieldset>
         <legend className={label}>{tr('Send a message when')}</legend>
@@ -133,6 +185,7 @@ function ChannelForm({ c, encryptionReady, onDone }: { c: Channel | null; encryp
             </label>
           ))}
         </div>
+        {f.kind === 'jira' && <p className="mt-2 text-xs text-ink-2">{tr('One issue per incident: the first event creates it, later ones are added as comments.')}</p>}
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
@@ -149,7 +202,7 @@ function ChannelForm({ c, encryptionReady, onDone }: { c: Channel | null; encryp
       </div>
       <label className="flex items-start gap-2">
         <input className="mt-1" type="checkbox" checked={f.include_details} onChange={(e) => set({ include_details: e.target.checked })} />
-        <span>{tr('Include the IP address and incident title')}<span className="block text-xs text-ink-2">{tr('They then leave this network and are stored by Telegram.')}</span></span>
+        <span>{tr('Include the IP address and incident title')}<span className="block text-xs text-ink-2">{tr('They then leave this network and are stored by {name}.', { name: kind.name })}</span></span>
       </label>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={f.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
@@ -192,10 +245,10 @@ function ChannelCard({ c, locked, onEdit, onChanged }: { c: Channel; locked: boo
         <h3 className="min-w-0 font-semibold [overflow-wrap:anywhere]">{c.name}</h3>
         <Badge tone={tone}>{tr(text)}</Badge>
       </header>
-      <div className="mt-2"><Badge plain>Telegram</Badge></div>
+      <div className="mt-2"><Badge plain>{KIND[c.kind].name}</Badge></div>
       <p className="mt-3 flex items-start gap-1.5 text-xs text-ink-2">
         <Send className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        <span>{tr('Chat ID')}: <span className="font-mono break-all">{c.config.chat_id}</span></span>
+        <span className="font-mono break-all">{where(c)}</span>
       </p>
       <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-2">
         <KeyRound className="size-3.5 shrink-0" aria-hidden />
@@ -213,12 +266,12 @@ function ChannelCard({ c, locked, onEdit, onChanged }: { c: Channel; locked: boo
       {c.updated_by_username && <p className="mt-1 text-xs text-ink-2">{tr('Changed by {name}, {at}', { name: c.updated_by_username, at: when(c.updated_at) })}</p>}
       {tested && (
         <p role="status" className={`mt-2 text-xs ${tested.status === 'ok' ? 'text-state-ok' : 'text-state-fail'}`}>
-          {tested.status === 'ok' ? tr('Test message sent. Check Telegram.') : tr('Test failed: {why}', { why: trServer(tested.error ?? '') })}
+          {tested.status === 'ok' ? tr(KIND[c.kind].tested) : tr('Test failed: {why}', { why: trServer(tested.error ?? '') })}
         </p>
       )}
       {error && <ErrorNote className="mt-2">{error}</ErrorNote>}
       <div className="mt-auto flex flex-wrap gap-2 pt-3">
-        <Button disabled={off || !c.secret_readable} title={tr('Sends one fixed sentence, never incident data')} onClick={() => run('test', async () => setTested(await api<Tested>(`${URL}/${c.id}/test`, { method: 'POST', body: '{}' })))}>
+        <Button disabled={off || !c.secret_readable} title={c.kind === 'jira' ? tr('Checks the settings without creating an issue') : tr('Sends one fixed sentence, never incident data')} onClick={() => run('test', async () => setTested(await api<Tested>(`${URL}/${c.id}/test`, { method: 'POST', body: '{}' })))}>
           <FlaskConical aria-hidden /> {busy === 'test' ? tr('Testing…') : tr('Test')}
         </Button>
         <Button disabled={off} onClick={onEdit}><Pencil aria-hidden /> {tr('Edit')}</Button>

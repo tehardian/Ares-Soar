@@ -7,7 +7,7 @@ use ares_backend::notifications::{deliver, recover};
 use ares_backend::playbook_runner::advance;
 use axum::Router;
 use axum::extract::connect_info::MockConnectInfo;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use common::{get_with, json_req, public_ip, send, session_for};
 use serde_json::{Value, json};
@@ -46,12 +46,30 @@ async fn lab() -> Lab {
     let (log, say) = (seen.clone(), answer.clone());
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     st.notify.telegram = format!("http://{}", l.local_addr().unwrap());
-    let fake = Router::new().fallback(move |uri: axum::http::Uri, body: axum::body::Bytes| {
-        let b = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    st.notify.slack = st.notify.telegram.clone();
+    st.notify.jira = Some(st.notify.telegram.clone());
+    let fake = Router::new().fallback(move |uri: axum::http::Uri, h: HeaderMap, body: axum::body::Bytes| {
+        let mut b = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        if let (Some(a), Some(o)) = (h.get("authorization"), b.as_object_mut()) {
+            o.insert("auth".into(), a.to_str().unwrap().into());
+        }
         log.lock().unwrap().push((uri.path().into(), b));
+        let path = uri.path().to_string();
         let code = *say.lock().unwrap();
         async move {
             match code {
+                // Jira.
+                200 if path == "/rest/api/3/issue" => (
+                    StatusCode::CREATED,
+                    axum::Json(json!({ "id": "1", "key": "SOC-7" })),
+                )
+                    .into_response(),
+                200 if path.ends_with("/comment") => StatusCode::CREATED.into_response(),
+                200 if path == "/rest/api/3/project/SOC" => axum::Json(json!({ "key": "SOC",
+                    "issueTypes": [{ "name": "Task", "subtask": false }, { "name": "Sub", "subtask": true }] }))
+                .into_response(),
+                // Accepts the request and never answers.
+                999 => std::future::pending().await,
                 307 => Redirect::temporary("/elsewhere").into_response(),
                 429 => (
                     StatusCode::TOO_MANY_REQUESTS,
@@ -465,5 +483,201 @@ async fn settings_rules_roles_and_secrecy() {
         l.call("DELETE", &one, json!({})).await.0,
         StatusCode::NOT_FOUND
     );
+    clean(&l.st).await;
+}
+
+const HOOK: &str = "https://hooks.slack.com/services/T000/B000/SECRETsecret";
+const JIRA_TOKEN: &str = "ATATT-secret_token-0001";
+
+fn slack(patch: Value) -> Value {
+    let mut f = json!({ "name": "Team", "kind": "slack", "secret": HOOK });
+    for (k, v) in patch.as_object().unwrap() {
+        f[k] = v.clone();
+    }
+    form(f)
+}
+
+fn jira(patch: Value) -> Value {
+    let mut f = json!({ "name": "Tickets", "kind": "jira", "secret": JIRA_TOKEN,
+        "site": "https://Example.atlassian.net/", "email": "soc@example.test", "project": "soc", "issue_type": "Task" });
+    for (k, v) in patch.as_object().unwrap() {
+        f[k] = v.clone();
+    }
+    form(f)
+}
+
+#[tokio::test]
+async fn slack_gets_escaped_text_at_its_webhook() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    for bad in ["https://evil.test/services/T/B/x", TOKEN] {
+        let (s, _) = l.call("POST", URI, slack(json!({ "secret": bad }))).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let c = l
+        .ok("POST", URI, slack(json!({ "include_details": true })))
+        .await;
+    // Telegram is on too: each service gets its own copy.
+    l.channel(json!({})).await;
+    let (_, inc, _) = l.block().await;
+    sqlx::query(
+        "UPDATE incidents SET title = '<!channel> & <http://evil.test|ok>' WHERE id = $1::uuid",
+    )
+    .bind(&inc)
+    .execute(&l.st.db)
+    .await
+    .unwrap();
+    l.send_all().await;
+    let seen = l.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    let (_, b) = seen
+        .iter()
+        .find(|(p, _)| p == "/services/T000/B000/SECRETsecret")
+        .unwrap();
+    let t = b["text"].as_str().unwrap();
+    assert!(
+        t.contains("&lt;!channel&gt; &amp; &lt;http[:]//evil.test|ok&gt;"),
+        "{t}"
+    );
+    let test = format!("{URI}/{}/test", c["id"].as_str().unwrap());
+    l.say(404);
+    let b = l.ok("POST", &test, json!({})).await;
+    assert_eq!(
+        b["error"],
+        "Slack: HTTP 404, check the webhook URL and its channel"
+    );
+    assert!(!l.data().await.to_string().contains("SECRETs"));
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn jira_keeps_one_issue_per_incident() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let c = l.ok("POST", URI, jira(json!({}))).await;
+    assert_eq!(
+        c["config"],
+        json!({ "site": "example", "email": "soc@example.test", "project": "SOC", "issue_type": "Task" })
+    );
+    let (action, inc, _) = l.block().await;
+    l.send_all().await;
+    let (path, b) = l.seen.lock().unwrap()[0].clone();
+    assert_eq!(path, "/rest/api/3/issue");
+    assert!(b["auth"].as_str().unwrap().starts_with("Basic "));
+    let f = &b["fields"];
+    assert_eq!(
+        (&f["project"]["key"], &f["issuetype"]["name"]),
+        (&json!("SOC"), &json!("Task"))
+    );
+    let summary = f["summary"].as_str().unwrap();
+    assert!(
+        summary.starts_with("ARES: waiting for approval, INC-"),
+        "{summary}"
+    );
+    assert_eq!(f["description"]["content"].as_array().unwrap().len(), 4);
+    let detail = send(&l.app, get_with(&format!("/api/incidents/{inc}"), &l.admin))
+        .await
+        .2;
+    assert!(
+        detail.to_string().contains("created Jira issue SOC-7"),
+        "{detail}"
+    );
+
+    // The same incident again: a comment. Only its kind matters here, so the row is written directly.
+    let again = "INSERT INTO notifications (channel_id, event, subject_id, incident_id)
+                 SELECT id, 'verification_failed', $1::uuid, $2::uuid FROM notification_channels";
+    sqlx::query(again)
+        .bind(&action)
+        .bind(&inc)
+        .execute(&l.st.db)
+        .await
+        .unwrap();
+    l.send_all().await;
+    let (path, b) = l.seen.lock().unwrap()[1].clone();
+    assert_eq!(path, "/rest/api/3/issue/SOC-7/comment");
+    assert_eq!(b["body"]["type"], "doc");
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn an_uncertain_jira_issue_is_not_created_twice() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    l.ok("POST", URI, jira(json!({}))).await;
+    l.block().await;
+    l.say(503);
+    l.send_all().await;
+    assert_eq!(
+        l.data().await["recent"][0]["status"],
+        "queued",
+        "surely not created"
+    );
+    l.say(502);
+    l.skip_wait().await;
+    l.send_all().await;
+    assert_eq!(l.data().await["recent"][0]["status"], "unknown");
+    // No answer at all, up to the 10 s limit.
+    l.say(999);
+    l.block().await;
+    l.send_all().await;
+    assert_eq!(l.data().await["recent"][0]["status"], "unknown");
+    // Cut off by a restart.
+    l.say(200);
+    l.block().await;
+    l.sql("UPDATE notifications SET status = 'sending' WHERE status = 'queued'")
+        .await;
+    recover(&l.st).await.unwrap();
+    l.skip_wait().await;
+    l.send_all().await;
+    assert_eq!(l.data().await["recent"][0]["status"], "unknown");
+    assert_eq!(l.seen.lock().unwrap().len(), 3);
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn jira_settings_and_test() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    for bad in [
+        json!({ "site": "evil.test" }),
+        json!({ "email": "nobody" }),
+        json!({ "project": "../x" }),
+        json!({ "issue_type": "" }),
+        json!({ "secret": "with space" }),
+    ] {
+        let (s, _) = l.call("POST", URI, jira(bad.clone())).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let c = l.ok("POST", URI, jira(json!({}))).await;
+    let one = format!("{URI}/{}", c["id"].as_str().unwrap());
+    // A stored token never goes to a site it was not entered for, and a channel keeps its kind.
+    let moved = jira(json!({ "secret": null, "site": "other" }));
+    assert_eq!(l.call("PUT", &one, moved).await.0, StatusCode::BAD_REQUEST);
+    let other = slack(json!({}));
+    assert_eq!(l.call("PUT", &one, other).await.0, StatusCode::NOT_FOUND);
+    let test = format!("{one}/test");
+    assert_eq!(l.ok("POST", &test, json!({})).await["status"], "ok");
+    assert_eq!(
+        l.seen.lock().unwrap()[0].0,
+        "/rest/api/3/project/SOC",
+        "creates nothing"
+    );
+    for kind in ["Sub", "Bug"] {
+        l.ok(
+            "PUT",
+            &one,
+            jira(json!({ "secret": null, "issue_type": kind })),
+        )
+        .await;
+        let b = l.ok("POST", &test, json!({})).await;
+        assert!(
+            b["error"].as_str().unwrap().contains("no such issue type"),
+            "{b}"
+        );
+    }
+    l.say(401);
+    let b = l.ok("POST", &test, json!({})).await;
+    assert_eq!(b["error"], "Jira: HTTP 401, check the email and API token");
+    assert!(!l.data().await.to_string().contains("ATATT"));
     clean(&l.st).await;
 }

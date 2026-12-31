@@ -21,11 +21,11 @@ use crate::client_ip::ClientIp;
 use crate::config::Secret;
 use crate::error::AppError;
 use crate::events::{db_err, one_of};
-use crate::notify_senders::{Failed, telegram};
+use crate::notify_senders::{Failed, Jira, SLACK, slack, telegram};
 use crate::settings::{decrypt, encrypt, last4};
 use crate::users::model::Role;
 
-const KINDS: &[&str] = &["telegram"];
+const KINDS: &[&str] = &["telegram", "slack", "jira"];
 const EVENTS: &[&str] = &[
     "approval_waiting",
     "incident_opened",
@@ -38,6 +38,7 @@ const RETRY_MINUTES: [i64; 4] = [1, 3, 8, 18];
 /// A service cannot make ARES wait longer than this.
 const MAX_WAIT_SECS: i64 = 3600;
 const UNREADABLE: &str = "the stored token cannot be decrypted; enter it again";
+const UNCERTAIN: &str = "Jira did not answer, so the issue may exist; look there first";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -97,11 +98,21 @@ pub fn spawn(st: AppState) {
     });
 }
 
-/// A message cut off by a restart is sent again: twice is better than never.
+/// A message cut off by a restart is sent again: twice is better than never. Not so for a new Jira
+/// issue, where a duplicate is worse.
 pub async fn recover(st: &AppState) -> Result<(), AppError> {
     sqlx::query(
-        "UPDATE notifications SET status = 'queued', next_at = now() WHERE status = 'sending'",
+        "WITH cut AS (
+             SELECT n.id, c.kind = 'jira' AND i.issue_key IS NULL AS creating
+             FROM notifications n JOIN notification_channels c ON c.id = n.channel_id
+                  LEFT JOIN notification_issues i ON i.channel_id = n.channel_id AND i.incident_id = n.incident_id
+             WHERE n.status = 'sending')
+         UPDATE notifications n SET next_at = now(),
+                status = CASE WHEN cut.creating THEN 'unknown' ELSE 'queued' END,
+                error = CASE WHEN cut.creating THEN $1 ELSE n.error END
+         FROM cut WHERE n.id = cut.id",
     )
+    .bind(UNCERTAIN)
     .execute(&st.db)
     .await
     .map_err(db_err)?;
@@ -141,31 +152,43 @@ pub async fn deliver(st: &AppState) -> Result<bool, AppError> {
         return Ok(true);
     };
     if !ch.enabled {
-        close(st, m.id, "dropped", Some("the channel was switched off")).await?;
+        close(
+            &st.db,
+            m.id,
+            "dropped",
+            Some("the channel was switched off"),
+        )
+        .await?;
         return Ok(true);
     }
     if m.old {
-        close(st, m.id, "dropped", Some("too old to send")).await?;
+        close(&st.db, m.id, "dropped", Some("too old to send")).await?;
         return Ok(true);
     }
     if m.held.is_none() && sent_last_hour(st, ch.id).await? >= i64::from(ch.max_per_hour) {
-        close(st, m.id, "held", Some("over the hourly limit")).await?;
+        close(&st.db, m.id, "held", Some("over the hourly limit")).await?;
         return Ok(true);
     }
     let Some(text) = compose(st, &ch, &m).await? else {
-        close(st, m.id, "dropped", Some("already decided")).await?;
+        close(&st.db, m.id, "dropped", Some("already decided")).await?;
         return Ok(true);
     };
-    match ch.send(st, &text).await {
-        Ok(()) => {
-            close(st, m.id, "sent", None).await?;
+    match ch.deliver(st, &m, &text).await? {
+        Ok(new_issue) => {
+            let mut tx = st.db.begin().await.map_err(db_err)?;
+            close(&mut *tx, m.id, "sent", None).await?;
+            if let (Some(key), Some(incident)) = (new_issue, m.incident_id) {
+                keep_issue(&mut tx, &ch, incident, &key).await?;
+            }
+            tx.commit().await.map_err(db_err)?;
             record_health(st, &ch, None).await?;
         }
         Err(f) => {
             record_health(st, &ch, Some(&f.why)).await?;
             let wait = RETRY_MINUTES.get(m.attempts as usize - 1);
             match wait.filter(|_| f.retry) {
-                None => close(st, m.id, "failed", Some(&f.why)).await?,
+                _ if f.uncertain => close(&st.db, m.id, "unknown", Some(UNCERTAIN)).await?,
+                None => close(&st.db, m.id, "failed", Some(&f.why)).await?,
                 Some(minutes) => {
                     let secs = (minutes * 60).max(f.wait_secs.unwrap_or(0).min(MAX_WAIT_SECS));
                     postpone(st, &m, secs, &f.why).await?;
@@ -176,7 +199,34 @@ pub async fn deliver(st: &AppState) -> Result<bool, AppError> {
     Ok(true)
 }
 
-async fn close(st: &AppState, id: Uuid, status: &str, error: Option<&str>) -> Result<(), AppError> {
+/// Remembers the issue for later comments and shows its key on the incident.
+async fn keep_issue(
+    db: &mut PgConnection,
+    ch: &Row,
+    incident: Uuid,
+    key: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO notification_issues (channel_id, incident_id, issue_key) VALUES ($1, $2, $3)",
+    )
+    .bind(ch.id)
+    .bind(incident)
+    .bind(key)
+    .execute(&mut *db)
+    .await
+    .map_err(db_err)?;
+    let body = format!("created Jira issue {key}");
+    let data = json!({ "connector": "jira", "issue_key": key, "channel": ch.name });
+    let ares = AuthUser::ares();
+    crate::incidents::timeline(db, incident, &ares, "connector", &body, data).await
+}
+
+async fn close<'c>(
+    db: impl sqlx::PgExecutor<'c>,
+    id: Uuid,
+    status: &str,
+    error: Option<&str>,
+) -> Result<(), AppError> {
     sqlx::query(
         "UPDATE notifications SET status = $2, error = $3,
                 sent_at = CASE WHEN $2 = 'sent' THEN now() END
@@ -185,7 +235,7 @@ async fn close(st: &AppState, id: Uuid, status: &str, error: Option<&str>) -> Re
     .bind(id)
     .bind(status)
     .bind(error)
-    .execute(&st.db)
+    .execute(db)
     .await
     .map_err(db_err)?;
     Ok(())
@@ -387,12 +437,59 @@ impl Row {
         decrypt(key, &aad(self.id), &self.secret_enc).map(Secret)
     }
 
-    async fn send(&self, st: &AppState, text: &str) -> Result<(), Failed> {
-        let secret = self
-            .secret(st)
-            .ok_or_else(|| Failed::settings(UNREADABLE))?;
+    fn jira(&self) -> Jira {
+        serde_json::from_value(self.config.clone()).unwrap_or_default()
+    }
+
+    /// Sends one message. For Jira: a comment when the incident has an issue, otherwise a new issue
+    /// whose key is returned. Only creating an issue can end `uncertain`; the rest may repeat.
+    async fn deliver(
+        &self,
+        st: &AppState,
+        m: &Message,
+        text: &str,
+    ) -> Result<Result<Option<String>, Failed>, AppError> {
+        let Some(secret) = self.secret(st) else {
+            return Ok(Err(Failed::settings(UNREADABLE)));
+        };
+        let sent = if self.kind == "jira" {
+            let issue: Option<String> = sqlx::query_scalar(
+                "SELECT issue_key FROM notification_issues WHERE channel_id = $1 AND incident_id = $2",
+            )
+            .bind(self.id)
+            .bind(m.incident_id)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(db_err)?;
+            match issue {
+                None => {
+                    return Ok(self
+                        .jira()
+                        .create(&st.notify, &secret, text)
+                        .await
+                        .map(Some));
+                }
+                Some(key) => self.jira().comment(&st.notify, &secret, &key, text).await,
+            }
+        } else {
+            self.say(st, &secret, text).await
+        };
+        Ok(match sent {
+            Ok(()) => Ok(None),
+            Err(f) => Err(Failed {
+                uncertain: false,
+                ..f
+            }),
+        })
+    }
+
+    /// Telegram and Slack.
+    async fn say(&self, st: &AppState, secret: &Secret, text: &str) -> Result<(), Failed> {
+        if self.kind == "slack" {
+            return slack(&st.notify, secret, text).await;
+        }
         let chat = self.config["chat_id"].as_str().unwrap_or_default();
-        telegram(&st.notify, &secret, chat, text).await
+        telegram(&st.notify, secret, chat, text).await
     }
 
     fn json(&self, st: &AppState) -> Value {
@@ -490,12 +587,28 @@ async fn list(State(st): State<AppState>, caller: AuthUser) -> Result<Json<Value
     })))
 }
 
-/// The whole form; the token is only sent when it changes.
+#[derive(Deserialize)]
+struct JiraForm {
+    #[serde(default)]
+    site: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    project: String,
+    #[serde(default)]
+    issue_type: String,
+}
+
+/// The whole form; the secret is only sent when it changes.
 #[derive(Deserialize)]
 struct Save {
     name: String,
     kind: String,
+    /// Telegram.
+    #[serde(default)]
     chat_id: String,
+    #[serde(flatten)]
+    jira: JiraForm,
     secret: Option<String>,
     enabled: bool,
     events: Vec<String>,
@@ -530,13 +643,86 @@ fn telegram_chat(c: &str) -> bool {
     }
 }
 
+fn slack_webhook(u: &str) -> bool {
+    let parts = u
+        .strip_prefix(SLACK)
+        .and_then(|p| p.strip_prefix("/services/"));
+    u.len() <= 300
+        && parts.is_some_and(|p| {
+            p.split('/').count() == 3
+                && p.split('/')
+                    .all(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric()))
+        })
+}
+
+/// Accepts `example`, `example.atlassian.net` or the full address; keeps only the name.
+fn jira_site(s: &str) -> Option<String> {
+    let s = s.trim().to_ascii_lowercase();
+    let s = s
+        .strip_prefix("https://")
+        .unwrap_or(&s)
+        .trim_end_matches('/');
+    let s = s.strip_suffix(".atlassian.net").unwrap_or(s);
+    let ok = (1..=63).contains(&s.len())
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !s.starts_with('-')
+        && !s.ends_with('-');
+    ok.then(|| s.into())
+}
+
+/// The part of the form that belongs to the service and is not secret, checked and tidied.
+fn destination(r: &Save) -> Result<Value, AppError> {
+    let bad = |m: &str| Err(AppError::BadRequest(m.into()));
+    match r.kind.as_str() {
+        "slack" => Ok(json!({})),
+        "jira" => {
+            let Some(site) = jira_site(&r.jira.site) else {
+                return bad("the Jira site must look like example.atlassian.net");
+            };
+            let email = r.jira.email.trim();
+            if email.len() > 254
+                || !email.contains('@')
+                || !email.chars().all(|c| c.is_ascii_graphic() && c != ':')
+            {
+                return bad("enter the email address of the Jira account");
+            }
+            let project = r.jira.project.trim().to_ascii_uppercase();
+            if !(2..=32).contains(&project.len())
+                || !project.starts_with(|c: char| c.is_ascii_uppercase())
+                || !project
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
+                return bad(
+                    "the project key is the short code before the issue number, such as SOC",
+                );
+            }
+            let issue_type = r.jira.issue_type.trim();
+            if !(1..=60).contains(&issue_type.chars().count())
+                || issue_type.chars().any(char::is_control)
+            {
+                return bad("enter the issue type, such as Task");
+            }
+            Ok(
+                json!({ "site": site, "email": email, "project": project, "issue_type": issue_type }),
+            )
+        }
+        _ => {
+            let chat = r.chat_id.trim();
+            if !telegram_chat(chat) {
+                return bad("the chat ID must be a number, or a channel name such as @my_channel");
+            }
+            Ok(json!({ "chat_id": chat }))
+        }
+    }
+}
+
 type Encrypted = (Vec<u8>, Option<String>);
 
-/// Tidies the form and encrypts a new token.
-fn check(st: &AppState, id: Uuid, r: &mut Save) -> Result<Option<Encrypted>, AppError> {
+/// Tidies the form, returns the destination and encrypts a new secret.
+fn check(st: &AppState, id: Uuid, r: &mut Save) -> Result<(Value, Option<Encrypted>), AppError> {
     let bad = |m: &str| Err(AppError::BadRequest(m.into()));
     r.name = r.name.trim().into();
-    r.chat_id = r.chat_id.trim().into();
     if !(1..=60).contains(&r.name.chars().count()) || r.name.chars().any(char::is_control) {
         return bad("name must be 1 to 60 characters");
     }
@@ -553,14 +739,21 @@ fn check(st: &AppState, id: Uuid, r: &mut Save) -> Result<Option<Encrypted>, App
     if !(1..=100).contains(&r.max_per_hour) {
         return bad("the hourly limit must be 1 to 100");
     }
-    if !telegram_chat(&r.chat_id) {
-        return bad("the chat ID must be a number, or a channel name such as @my_channel");
-    }
+    let config = destination(r)?;
     let Some(s) = r.secret.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
-        return Ok(None);
+        return Ok((config, None));
     };
-    if !telegram_token(s) {
-        return bad("this is not a Telegram bot token; copy it from @BotFather");
+    match r.kind.as_str() {
+        "telegram" if !telegram_token(s) => {
+            return bad("this is not a Telegram bot token; copy it from @BotFather");
+        }
+        "slack" if !slack_webhook(s) => {
+            return bad("the webhook URL must start with https://hooks.slack.com/services/");
+        }
+        "jira" if s.len() > 512 || !s.chars().all(|c| c.is_ascii_graphic()) => {
+            return bad("the API token must be at most 512 characters without spaces");
+        }
+        _ => {}
     }
     let key = st
         .config
@@ -569,7 +762,7 @@ fn check(st: &AppState, id: Uuid, r: &mut Save) -> Result<Option<Encrypted>, App
         .ok_or(AppError::Unavailable(
             "ENCRYPTION_KEY is not set, so API keys cannot be stored",
         ))?;
-    Ok(Some((encrypt(key, &aad(id), s)?, last4(s))))
+    Ok((config, Some((encrypt(key, &aad(id), s)?, last4(s)))))
 }
 
 fn name_taken(e: sqlx::Error) -> AppError {
@@ -600,11 +793,11 @@ fn entry<'a>(
     }
 }
 
-/// Never the token itself: only whether it changed.
-fn change(r: &Save, new_secret: bool) -> Value {
-    json!({ "name": r.name, "kind": r.kind, "chat_id": r.chat_id, "enabled": r.enabled,
+/// Never the secret itself: only whether it changed.
+fn change(r: &Save, config: &Value, new_secret: bool) -> Value {
+    json!({ "name": r.name, "kind": r.kind, "config": config, "enabled": r.enabled,
         "events": r.events, "include_details": r.include_details, "lang": r.lang,
-        "max_per_hour": r.max_per_hour, "token_changed": new_secret })
+        "max_per_hour": r.max_per_hour, "secret_changed": new_secret })
 }
 
 async fn create(
@@ -615,8 +808,10 @@ async fn create(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     caller.require(&[Role::Admin])?;
     let id = Uuid::new_v4();
-    let Some((blob, l4)) = check(&st, id, &mut r)? else {
-        return Err(AppError::BadRequest("enter the bot token".into()));
+    let (config, Some((blob, l4))) = check(&st, id, &mut r)? else {
+        return Err(AppError::BadRequest(
+            "enter the token or webhook URL".into(),
+        ));
     };
     let mut tx = st.db.begin().await.map_err(db_err)?;
     sqlx::query(
@@ -627,7 +822,7 @@ async fn create(
     .bind(id)
     .bind(&r.name)
     .bind(&r.kind)
-    .bind(json!({ "chat_id": r.chat_id }))
+    .bind(&config)
     .bind(blob)
     .bind(l4)
     .bind(r.enabled)
@@ -644,7 +839,7 @@ async fn create(
         ip,
         "notification_channel_created",
         id,
-        change(&r, true),
+        change(&r, &config, true),
     );
     audit::record(&mut *tx, e).await?;
     tx.commit().await.map_err(db_err)?;
@@ -659,11 +854,34 @@ async fn update(
     Json(mut r): Json<Save>,
 ) -> Result<Json<Value>, AppError> {
     caller.require(&[Role::Admin])?;
-    let secret = check(&st, id, &mut r)?;
-    let details = change(&r, secret.is_some());
+    let (config, secret) = check(&st, id, &mut r)?;
+    let details = change(&r, &config, secret.is_some());
     let (blob, l4) = secret.unzip();
     let mut tx = st.db.begin().await.map_err(db_err)?;
-    let n = sqlx::query(
+    let old: Value = sqlx::query_scalar(
+        "SELECT config FROM notification_channels WHERE id = $1 AND kind = $2 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(&r.kind)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_err)?
+    .ok_or(AppError::NotFound)?;
+    // Otherwise an edit could send a token nobody can read to a site of the editor's choosing.
+    if blob.is_none() && old["site"] != config["site"] {
+        return Err(AppError::BadRequest(
+            "enter the API token again when changing the site".into(),
+        ));
+    }
+    // Issues of another project are not this channel's to comment on.
+    if old["site"] != config["site"] || old["project"] != config["project"] {
+        sqlx::query("DELETE FROM notification_issues WHERE channel_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+    }
+    sqlx::query(
         "UPDATE notification_channels SET name = $2, config = $4,
                 secret_last4 = CASE WHEN $5::bytea IS NULL THEN secret_last4 ELSE $6 END,
                 secret_enc = coalesce($5, secret_enc),
@@ -675,7 +893,7 @@ async fn update(
     .bind(id)
     .bind(&r.name)
     .bind(&r.kind)
-    .bind(json!({ "chat_id": r.chat_id }))
+    .bind(&config)
     .bind(blob)
     .bind(l4.flatten())
     .bind(r.enabled)
@@ -686,11 +904,7 @@ async fn update(
     .bind(caller.id)
     .execute(&mut *tx)
     .await
-    .map_err(name_taken)?
-    .rows_affected();
-    if n == 0 {
-        return Err(AppError::NotFound);
-    }
+    .map_err(name_taken)?;
     settle_queue(&mut tx, id, r.enabled).await?;
     let e = entry(&caller, ip, "notification_channel_updated", id, details);
     audit::record(&mut *tx, e).await?;
@@ -774,7 +988,8 @@ async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// One fixed sentence, never incident data. Works on a channel that is switched off too.
+/// One fixed sentence, never incident data; for Jira a read that creates nothing. Works on a channel
+/// that is switched off too.
 async fn test(
     State(st): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -788,7 +1003,12 @@ async fn test(
     } else {
         "ARES: test message\nThis channel works. There is nothing to do."
     };
-    let error = ch.send(&st, text).await.err().map(|f| f.why);
+    let result = match ch.secret(&st) {
+        None => Err(Failed::settings(UNREADABLE)),
+        Some(s) if ch.kind == "jira" => ch.jira().check(&st.notify, &s).await,
+        Some(s) => ch.say(&st, &s, text).await,
+    };
+    let error = result.err().map(|f| f.why);
     record_health(&st, &ch, error.as_deref()).await?;
     let status = if error.is_some() { "error" } else { "ok" };
     let d = json!({ "name": ch.name, "status": status, "error": error });
@@ -821,6 +1041,39 @@ mod tests {
         }
         for c in ["", "-", "@", "@a b c d", "12a", "https://t.me/x"] {
             assert!(!telegram_chat(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn slack_and_jira_settings_shapes() {
+        assert!(slack_webhook(
+            "https://hooks.slack.com/services/T000/B000/XXXXxxxx"
+        ));
+        for u in [
+            "http://hooks.slack.com/services/T000/B000/XXXX",
+            "https://hooks.slack.com.evil.test/services/T000/B000/XXXX",
+            "https://hooks.slack.com/services/T000/B000",
+            "https://hooks.slack.com/services/T000/../XXXX",
+            "https://hooks.slack.com/services/T000/B000/XXXX?a=b",
+        ] {
+            assert!(!slack_webhook(u), "{u}");
+        }
+        for s in [
+            "example",
+            "Example.atlassian.net",
+            " https://example.atlassian.net/ ",
+        ] {
+            assert_eq!(jira_site(s).as_deref(), Some("example"), "{s}");
+        }
+        for s in [
+            "",
+            "evil.test",
+            "evil.test/x.atlassian.net",
+            "a@b",
+            "http://example.atlassian.net",
+            "a.b.atlassian.net",
+        ] {
+            assert_eq!(jira_site(s), None, "{s}");
         }
     }
 

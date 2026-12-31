@@ -179,7 +179,7 @@ Semuanya opsional. Yang belum diatur tampil sebagai *belum dikonfigurasi* dan ti
 | TheHive | Mengekspor insiden menjadi kasus | [Panduan TheHive](docs/integrations/thehive.md) |
 | Cortex | Menjalankan analyzer pada IP sebuah insiden | [Panduan Cortex](docs/integrations/cortex.md) |
 | Shuffle | Mengirim insiden ke workflow, manual atau dari playbook | [Panduan Shuffle](docs/integrations/shuffle.md) |
-| Telegram | Pesan singkat tentang persetujuan yang menunggu, insiden, dan kegagalan | [Panduan notifikasi](docs/integrations/notifications.md) |
+| Telegram, Slack, Jira Cloud | Notifikasi tentang persetujuan yang menunggu, insiden, dan kegagalan | [Panduan notifikasi](docs/integrations/notifications.md) |
 | VirusTotal, AlienVault OTX, AbuseIPDB | Cek IP | Buat akun di penyedianya, salin API key, lalu tambahkan di *Integrasi* |
 | Model AI | Ringkasan, usulan blokir dan rancangan playbook | Tambahkan profil di *Analis Keamanan AI* |
 
@@ -329,9 +329,9 @@ Issue dan pull request dipersilakan. Untuk perubahan besar, buka issue dulu agar
 
 - **Belum ada penahanan nyata.** `block-ip` adalah simulasi.
 - **Wazuh adalah satu-satunya sumber alert.**
-- **TheHive, Cortex dan Shuffle** baru diuji dengan server tiruan. Panduannya mengikuti dokumentasi resmi tiap produk; laporkan jika ada yang tidak cocok.
+- **TheHive, Cortex, Shuffle, Slack, dan Jira** baru diuji dengan server tiruan. Panduannya mengikuti dokumentasi resmi tiap produk; laporkan jika ada yang tidak cocok.
 - **Hanya untuk pengembangan.** Container menjalankan server pengembangan tanpa TLS di localhost. Jangan membukanya ke internet.
-- **Notifikasi baru ke Telegram.** Slack dan Jira direncanakan.
+- **Notifikasi hanya keluar**, ke Telegram, Slack, dan Jira Cloud. Persetujuan dilakukan di ARES.
 
 ## Lisensi
 
