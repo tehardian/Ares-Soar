@@ -22,6 +22,22 @@ pub struct AuthUser {
 }
 
 impl AuthUser {
+    /// ARES itself, for automatic playbook runs. The extractor below never yields it, so no request
+    /// can act as ARES.
+    pub(crate) fn ares() -> Self {
+        AuthUser {
+            id: Uuid::nil(),
+            username: crate::auto_incidents::ACTOR.into(),
+            role: Role::Analyst,
+            session_raw: String::new(),
+        }
+    }
+
+    /// The account to record; None for ARES.
+    pub(crate) fn user_id(&self) -> Option<Uuid> {
+        (!self.id.is_nil()).then_some(self.id)
+    }
+
     pub fn require(&self, allowed: &[Role]) -> Result<(), AppError> {
         if allowed.contains(&self.role) {
             Ok(())

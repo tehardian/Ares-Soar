@@ -1,6 +1,7 @@
 //! Makes incidents from serious Wazuh alerts. An alert is stored and queued in one transaction; the
-//! sorter then adds it to a matching incident or opens a new one. It only sorts: it never requests
-//! a response, starts a playbook or sends anything outside ARES.
+//! sorter then adds it to a matching incident or opens a new one, and plans a run of the playbook an
+//! admin chose for that, if any. The playbook runner does the rest; nothing here requests a response
+//! or sends anything outside ARES.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
@@ -21,7 +22,8 @@ use crate::auth::AuthUser;
 use crate::client_ip::ClientIp;
 use crate::error::AppError;
 use crate::events::{EVENT_SEVERITIES, db_err, one_of};
-use crate::incidents::SEVERITIES;
+use crate::incidents::{SEVERITIES, timeline};
+use crate::playbooks::{By, NewRun, Step, insert_run, needs_target};
 use crate::response::dismissed;
 use crate::users::model::Role;
 
@@ -44,10 +46,15 @@ pub fn router() -> Router<AppState> {
 pub fn spawn(st: AppState) {
     tokio::spawn(async move {
         loop {
-            match sort(&st).await {
-                Ok(n) if n == BATCH as usize => {}
-                Ok(_) => tokio::time::sleep(IDLE).await,
-                Err(e) => {
+            let round = async {
+                let full = sort(&st).await? == BATCH as usize;
+                let started = start_planned(&st).await?;
+                Ok(full || started)
+            };
+            match round.await {
+                Ok(true) => {}
+                Ok(false) => tokio::time::sleep(IDLE).await,
+                Err::<_, AppError>(e) => {
                     tracing::error!(error = ?e, "sorting alerts into incidents; retrying");
                     tokio::time::sleep(IDLE * 3).await;
                 }
@@ -63,9 +70,24 @@ struct Settings {
     min_severity: String,
     window_minutes: i32,
     max_per_hour: i32,
+    /// Started by ARES on each incident it opens.
+    playbook_id: Option<Uuid>,
+    #[serde(default = "Settings::runs")]
+    max_runs_per_day: i32,
+    /// Language of text the AI writes in those runs.
+    #[serde(default = "Settings::english")]
+    lang: String,
 }
 
 impl Settings {
+    fn runs() -> i32 {
+        30
+    }
+
+    fn english() -> String {
+        "en".into()
+    }
+
     fn validate(&self) -> Result<(), AppError> {
         one_of("min_severity", &self.min_severity, SEVERITIES)?;
         if !(5..=1440).contains(&self.window_minutes) {
@@ -76,6 +98,12 @@ impl Settings {
         if !(1..=200).contains(&self.max_per_hour) {
             return Err(AppError::BadRequest("max_per_hour must be 1 to 200".into()));
         }
+        if !(1..=200).contains(&self.max_runs_per_day) {
+            return Err(AppError::BadRequest(
+                "max_runs_per_day must be 1 to 200".into(),
+            ));
+        }
+        one_of("lang", &self.lang, &["en", "id"])?;
         Ok(())
     }
 
@@ -90,7 +118,8 @@ fn rank(severity: &str) -> Option<usize> {
 
 async fn load(db: &mut PgConnection) -> Result<Settings, AppError> {
     sqlx::query_as(
-        "SELECT enabled, min_severity, window_minutes, max_per_hour FROM auto_incident_settings",
+        "SELECT enabled, min_severity, window_minutes, max_per_hour, playbook_id, max_runs_per_day, lang
+         FROM auto_incident_settings",
     )
     .fetch_one(db)
     .await
@@ -405,7 +434,130 @@ async fn open(
         "min_severity": s.min_severity, "earlier": earlier });
     note(&mut *db, id, "created", d.clone()).await?;
     log(&mut *db, "incident_created", Some(id), d).await?;
+    sqlx::query(
+        "INSERT INTO auto_playbook_plans (incident_id, event_id, playbook_id, chosen_by, lang)
+         SELECT $1, $2, playbook_id, playbook_by, lang FROM auto_incident_settings WHERE playbook_id IS NOT NULL",
+    )
+    .bind(id)
+    .bind(a.id)
+    .execute(&mut *db)
+    .await
+    .map_err(db_err)?;
     Ok(("created", Some(id)))
+}
+
+#[derive(sqlx::FromRow)]
+struct Plan {
+    incident_id: Uuid,
+    event_id: Uuid,
+    playbook_id: Uuid,
+    chosen_by: Uuid,
+    lang: String,
+}
+
+/// Starts, or skips with a reason, the oldest planned playbook run that is due. False when none is.
+pub async fn start_planned(st: &AppState) -> Result<bool, AppError> {
+    let mut tx = st.db.begin().await.map_err(db_err)?;
+    lock(&mut tx).await?;
+    let plan = sqlx::query_as::<_, Plan>(
+        "SELECT incident_id, event_id, playbook_id, chosen_by, lang FROM auto_playbook_plans
+         WHERE outcome = 'planned' AND due_at <= now() ORDER BY due_at LIMIT 1",
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    let Some(p) = plan else { return Ok(false) };
+    let s = load(&mut tx).await?;
+    // FOR SHARE as in `playbooks::start`: it must not close meanwhile.
+    let (status, disposition): (String, Option<String>) =
+        sqlx::query_as("SELECT status, disposition FROM incidents WHERE id = $1 FOR SHARE")
+            .bind(p.incident_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_err)?;
+    let (name, steps, usable): (String, Value, bool) =
+        sqlx::query_as("SELECT name, steps, enabled AND NOT archived FROM playbooks WHERE id = $1")
+            .bind(p.playbook_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_err)?;
+    let (used, today): (bool, i64) = sqlx::query_as(
+        "SELECT exists(SELECT 1 FROM playbook_runs WHERE incident_id = $1 AND playbook_id = $2),
+                (SELECT count(*) FROM auto_playbook_plans
+                 WHERE outcome = 'started' AND decided_at > now() - interval '24 hours')",
+    )
+    .bind(p.incident_id)
+    .bind(p.playbook_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    let steps = serde_json::from_value::<Vec<Step>>(steps);
+    let full = today >= i64::from(s.max_runs_per_day);
+    let skip = if !s.enabled || s.playbook_id != Some(p.playbook_id) {
+        Some("automatic playbooks were switched off or changed")
+    } else if !usable {
+        Some("this playbook is turned off")
+    } else if ["resolved", "closed"].contains(&status.as_str()) {
+        Some("the incident is already resolved or closed")
+    } else if dismissed(disposition.as_deref()) {
+        Some("the incident is marked false positive or benign")
+    } else if used {
+        Some("someone already started this playbook here")
+    } else if steps.is_err() {
+        Some("this version of ARES does not know this step")
+    } else if full {
+        Some("the daily limit of automatic runs is reached")
+    } else {
+        None
+    };
+    let outcome = match (skip, steps) {
+        (None, Ok(steps)) => {
+            let target = if needs_target(&steps) {
+                sqlx::query_as::<_, Alert>(concat!(alert_select!(), "WHERE e.id = $1"))
+                    .bind(p.event_id)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(db_err)?
+                    .source()
+            } else {
+                None
+            };
+            let new = NewRun {
+                playbook: p.playbook_id,
+                name: &name,
+                steps: &steps,
+                incident: p.incident_id,
+                target: target.map(|ip| ip.to_string()),
+                lang: &p.lang,
+            };
+            insert_run(&mut tx, &new, By::Ares(p.chosen_by)).await?;
+            "started"
+        }
+        (why, _) => {
+            let why = why.unwrap_or_default();
+            let body = format!("automatic playbook \"{name}\" skipped: {why}");
+            let ares = AuthUser::ares();
+            let d = json!({ "playbook_id": p.playbook_id, "reason": why });
+            timeline(&mut tx, p.incident_id, &ares, "playbook", &body, d.clone()).await?;
+            log(&mut tx, "auto_playbook_skipped", Some(p.incident_id), d).await?;
+            // Only when the limit was the reason: the settings card counts these.
+            if why == "the daily limit of automatic runs is reached" {
+                "limited"
+            } else {
+                "skipped"
+            }
+        }
+    };
+    sqlx::query(
+        "UPDATE auto_playbook_plans SET outcome = $2, decided_at = now() WHERE incident_id = $1",
+    )
+    .bind(p.incident_id)
+    .bind(outcome)
+    .execute(&mut *tx)
+    .await
+    .map_err(db_err)?;
+    tx.commit().await.map_err(db_err)?;
+    Ok(true)
 }
 
 /// Alerts of the last hour that got no incident because of the hourly limit.
@@ -421,8 +573,10 @@ async fn limited(db: &mut PgConnection) -> Result<i64, AppError> {
 async fn read(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, AppError> {
     let mut db = st.db.acquire().await.map_err(db_err)?;
     let s = load(&mut db).await?;
-    let (by, at): (Option<String>, Option<DateTime<Utc>>) = sqlx::query_as(
-        "SELECT u.username::text, s.updated_at
+    let (by, at, runs_limited): (Option<String>, Option<DateTime<Utc>>, i64) = sqlx::query_as(
+        "SELECT u.username::text, s.updated_at,
+                (SELECT count(*) FROM auto_playbook_plans
+                 WHERE outcome = 'limited' AND decided_at > now() - interval '24 hours')
          FROM auto_incident_settings s LEFT JOIN users u ON u.id = s.updated_by",
     )
     .fetch_one(&mut *db)
@@ -430,7 +584,8 @@ async fn read(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, Ap
     .map_err(db_err)?;
     let limited = limited(&mut db).await?;
     Ok(Json(
-        json!({ "settings": s, "updated_by_username": by, "updated_at": at, "limited_last_hour": limited }),
+        json!({ "settings": s, "updated_by_username": by, "updated_at": at, "limited_last_hour": limited,
+            "runs_limited_last_day": runs_limited }),
     ))
 }
 
@@ -446,22 +601,45 @@ async fn update(
     lock(&mut tx).await?;
     let old = load(&mut tx).await?;
     if old != new {
+        let choosing = new.playbook_id.is_some()
+            && (old.playbook_id != new.playbook_id || (new.enabled && !old.enabled));
+        if choosing {
+            let usable: Option<bool> =
+                sqlx::query_scalar("SELECT enabled FROM playbooks WHERE id = $1 AND NOT archived")
+                    .bind(new.playbook_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(db_err)?;
+            match usable {
+                None => return Err(AppError::BadRequest("unknown playbook".into())),
+                Some(false) => {
+                    return Err(AppError::Conflict("this playbook is turned off".into()));
+                }
+                Some(true) => {}
+            }
+        }
         sqlx::query(
             "UPDATE auto_incident_settings SET enabled = $1, min_severity = $2, window_minutes = $3,
-                    max_per_hour = $4, updated_by = $5, updated_at = now()",
+                    max_per_hour = $4, updated_by = $5, updated_at = now(), playbook_id = $6,
+                    max_runs_per_day = $7, lang = $8,
+                    playbook_by = CASE WHEN $6::uuid IS NULL THEN NULL WHEN $9 THEN $5 ELSE playbook_by END",
         )
         .bind(new.enabled)
         .bind(&new.min_severity)
         .bind(new.window_minutes)
         .bind(new.max_per_hour)
         .bind(caller.id)
+        .bind(new.playbook_id)
+        .bind(new.max_runs_per_day)
+        .bind(&new.lang)
+        .bind(choosing)
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
         audit::record(
             &mut *tx,
             AuditEntry {
-                actor_user_id: Some(caller.id),
+                actor_user_id: caller.user_id(),
                 actor_username: &caller.username,
                 action: "auto_incidents_updated",
                 target_type: Some("setting"),
@@ -569,6 +747,9 @@ mod tests {
             min_severity: "high".into(),
             window_minutes: 60,
             max_per_hour: 20,
+            playbook_id: None,
+            max_runs_per_day: 30,
+            lang: "en".into(),
         };
         let list = [
             alert(0, "high", "a", "203.0.113.1", "1"),

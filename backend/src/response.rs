@@ -325,7 +325,7 @@ async fn audit_row(
     audit::record(
         db,
         AuditEntry {
-            actor_user_id: Some(caller.id),
+            actor_user_id: caller.user_id(),
             actor_username: &caller.username,
             action,
             target_type: Some(target_type),
@@ -367,11 +367,13 @@ macro_rules! action_select {
     () => {
         "SELECT a.id, a.incident_id, i.number AS incident_number, a.playbook, a.action,
                 host(a.target) AS target, a.mode, a.status, a.policy, a.requested_by,
-                r.username::text AS requested_by_username, a.requested_at,
+                COALESCE(r.username::text, 'ARES') AS requested_by_username, a.requested_at,
+                (SELECT c.username::text FROM playbook_runs pr JOIN users c ON c.id = pr.chosen_by
+                 WHERE pr.id = a.playbook_run_id) AS playbook_chosen_by_username,
                 d.username::text AS decided_by_username, a.decided_at, a.decision_note, a.executed_at,
                 a.result, a.verification, a.ai_proposal, a.playbook_run_id, b.username::text AS rolled_back_by_username, a.rolled_back_at
          FROM response_actions a JOIN incidents i ON i.id = a.incident_id
-         JOIN users r ON r.id = a.requested_by
+         LEFT JOIN users r ON r.id = a.requested_by
          LEFT JOIN users d ON d.id = a.decided_by LEFT JOIN users b ON b.id = a.rolled_back_by "
     };
 }
@@ -387,8 +389,11 @@ pub(crate) struct ActionOut {
     mode: String,
     status: String,
     policy: Value,
-    requested_by: Uuid,
+    /// None: ARES asked, during an automatic playbook run.
+    requested_by: Option<Uuid>,
     requested_by_username: String,
+    /// The admin who chose that playbook.
+    playbook_chosen_by_username: Option<String>,
     requested_at: DateTime<Utc>,
     decided_by_username: Option<String>,
     decided_at: Option<DateTime<Utc>>,
@@ -531,8 +536,14 @@ pub(crate) async fn eligible(
             ok.push(*ip);
         }
     }
+    if !listed && ips.len() == 1 {
+        return none("this IP is not in the target allowlist");
+    }
     if !listed {
         return none("no IP in this incident's first 200 events is in the target allowlist");
+    }
+    if ok.is_empty() && ips.len() == 1 {
+        return none("this IP is protected or already has an active block or request");
     }
     if ok.is_empty() {
         return none("every allowlisted IP is protected or already has an active block");
@@ -558,10 +569,14 @@ pub(crate) async fn create(
 ) -> Result<Created, AppError> {
     let mut tx = st.db.begin().await.map_err(db_err)?;
     // An AI answer can take minutes; the requester may have lost their rights since the request began.
+    // ARES may ask only from inside a run that it started itself.
     let may: bool = sqlx::query_scalar(
-        "SELECT exists(SELECT 1 FROM users WHERE id = $1 AND is_active AND role IN ('admin', 'analyst'))",
+        "SELECT CASE WHEN $1::uuid IS NULL
+                     THEN exists(SELECT 1 FROM playbook_runs WHERE id = $2 AND started_by IS NULL)
+                     ELSE exists(SELECT 1 FROM users WHERE id = $1 AND is_active AND role IN ('admin', 'analyst')) END",
     )
-    .bind(caller.id)
+    .bind(caller.user_id())
+    .bind(audit::playbook_run())
     .fetch_one(&mut *tx)
     .await
     .map_err(db_err)?;
@@ -592,7 +607,7 @@ pub(crate) async fn create(
     .bind(PLAYBOOK)
     .bind(target.to_string())
     .bind(json!({ "request": checks }))
-    .bind(caller.id)
+    .bind(caller.user_id())
     .bind(&ai)
     .bind(audit::playbook_run())
     .fetch_one(&mut *tx)
@@ -633,8 +648,9 @@ struct Decision {
     note: String,
 }
 
-/// Locks the action row; call only after its incident is locked. Returns (status, requested_by).
-async fn lock_action(db: &mut PgConnection, id: Uuid) -> Result<(String, Uuid), AppError> {
+/// Locks the action row; call only after its incident is locked. Returns (status, requested_by);
+/// ARES is None.
+async fn lock_action(db: &mut PgConnection, id: Uuid) -> Result<(String, Option<Uuid>), AppError> {
     sqlx::query_as("SELECT status, requested_by FROM response_actions WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(db)
@@ -699,11 +715,11 @@ async fn approve(
     ));
     checks.push(check(
         "approver_not_requester",
-        caller.id != requested_by,
-        if caller.id == requested_by {
-            "requester cannot approve their own action"
-        } else {
-            "four-eyes: a second person approves"
+        requested_by != Some(caller.id),
+        match requested_by {
+            None => "ARES asked by itself: a person approves",
+            Some(r) if r == caller.id => "requester cannot approve their own action",
+            Some(_) => "four-eyes: a second person approves",
         },
     ));
     if checks.iter().any(|c| !c.passed) {
@@ -771,7 +787,18 @@ async fn approve(
     .execute(&mut *tx)
     .await
     .map_err(db_err)?;
-    let data = json!({ "action_id": id, "target": ip, "status": new_status, "approved_by": caller.username });
+    let mut data = json!({ "action_id": id, "target": ip, "status": new_status, "approved_by": caller.username });
+    if requested_by.is_none() {
+        let chosen_by: Uuid = sqlx::query_scalar(
+            "SELECT r.chosen_by FROM response_actions a JOIN playbook_runs r ON r.id = a.playbook_run_id WHERE a.id = $1",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        data["automatic"] = json!(true);
+        data["approver_chose_playbook"] = json!(chosen_by == caller.id);
+    }
     let body = format!("approved and ran block_ip on {ip} (dry run): {new_status}");
     timeline(&mut tx, incident, &caller, "response", &body, data.clone()).await?;
     let outcome = if passed {

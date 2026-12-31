@@ -200,12 +200,12 @@ export function StatusDot({ ok }: { ok: boolean | null }) {
 /** Page title block (the top bar carries the breadcrumb): title, one-line purpose, optional actions. */
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex items-end justify-between gap-4 border-b border-line-1 pb-4">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line-1 pb-4">
       <div>
         <h1 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h1>
         {subtitle && <p className="mt-0.5 text-ink-2">{subtitle}</p>}
       </div>
-      {actions && <div className="flex gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
   )
 }

@@ -18,6 +18,8 @@ type Services = Record<'enrich' | 'ai' | 'shuffle', Service>
 type Playbook = {
   id: string; name: string; description: string; steps: Step[]; enabled: boolean
   updated_at: string; updated_by_username: string; runs: number; completed: number
+  /** ARES starts it on the incidents it opens. */
+  automatic: boolean
 }
 type RunStep = {
   step: Step; status: string; attempts: number; error: string | null; action_id: string | null; finished_at: string | null
@@ -25,7 +27,7 @@ type RunStep = {
 }
 export type Run = {
   id: string; playbook_id: string; playbook_name: string; incident_id: string; incident_number: number; target: string | null
-  status: string; started_by: string; started_by_username: string; started_at: string; ended_at: string | null; steps: RunStep[]
+  status: string; started_by: string | null; started_by_username: string; chosen_by_username: string | null; started_at: string; ended_at: string | null; steps: RunStep[]
 }
 
 const MAX_STEPS = 10
@@ -56,6 +58,19 @@ function stepText(s: Step): string {
   return tr(STEP_LABEL[s.type])
 }
 
+/** Where the steps of a playbook send incident data, or that they cannot. */
+export function Destinations({ steps, services }: { steps: Step[]; services: Services }) {
+  return [...new Set(steps.map(serviceOf).filter((s) => s !== null))].map((s) => (
+    <p key={s} className="text-xs break-words text-ink-2">
+      {services[s].ready
+        ? tr('{service}: data from this incident goes to {to}', { service: tr(SERVICE_LABEL[s]), to: services[s].to.join(', ') })
+        : <span className="text-state-fail">{tr('{service} is not set up, so its step will fail.', { service: tr(SERVICE_LABEL[s]) })}</span>}
+    </p>
+  ))
+}
+
+export const StepList = ({ steps }: { steps: Step[] }) => <ol className="list-decimal pl-5 text-ink-2">{steps.map((s, i) => <li key={i}>{stepText(s)}</li>)}</ol>
+
 /** The outside service a step sends incident data to, if any. */
 function serviceOf(s: Step): keyof Services | null {
   if (s.type === 'enrich' || s.type === 'shuffle') return s.type
@@ -63,7 +78,7 @@ function serviceOf(s: Step): keyof Services | null {
 }
 const SERVICE_LABEL: Record<keyof Services, Key> = { enrich: 'Threat intel', ai: 'AI analyst', shuffle: 'Shuffle' }
 
-const usePlaybooks = () => {
+export const usePlaybooks = () => {
   const [data, setData] = useState<{ items: Playbook[]; services: Services } | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(() => {
@@ -75,7 +90,7 @@ const usePlaybooks = () => {
 
 // ---------- playbooks page ----------
 
-type Draft = Pick<Playbook, 'name' | 'description' | 'steps' | 'enabled'> & { id?: string; ai?: { note: string } }
+type Draft = Pick<Playbook, 'name' | 'description' | 'steps' | 'enabled'> & { id?: string; automatic?: boolean; ai?: { note: string } }
 
 /** An admin's words in, a filled editor out. Nothing is saved until the admin does it. */
 function AskAi({ service, onDraft, onClose }: { service: Service; onDraft: (d: Draft) => void; onClose: () => void }) {
@@ -154,6 +169,7 @@ function Editor({ draft, onDone }: { draft: Draft; onDone: (saved: boolean) => v
             {d.ai.note && <p className="mt-1 whitespace-pre-wrap break-words text-ink-2">{tr('Not covered')}: {d.ai.note}</p>}
           </div>
         )}
+        {d.automatic && <p role="status" className="rounded-1 bg-sev-medium-tint px-3 py-2 text-xs text-sev-medium">{tr('ARES starts this playbook by itself on new automatic incidents. Your changes apply to the next one, without anyone clicking.')}</p>}
         <div className="grid gap-4 sm:grid-cols-2">
           <label><span className={label}>{tr('Name')}</span><input className={field} value={d.name} maxLength={80} required autoFocus onChange={(e) => setD({ ...d, name: e.target.value })} /></label>
           <label><span className={label}>{tr('Description')}</span><input className={field} value={d.description} maxLength={500} onChange={(e) => setD({ ...d, description: e.target.value })} /></label>
@@ -200,7 +216,7 @@ function Editor({ draft, onDone }: { draft: Draft; onDone: (saved: boolean) => v
               </Button>
             ))}
           </div>
-          <p className="mt-2 text-xs text-ink-2">{tr('Up to 10 steps, at most one block. A block always waits for a second admin in the Response Center.')}</p>
+          <p className="mt-2 text-xs text-ink-2">{tr('Up to 10 steps, at most one block. A block always waits for an admin in the Response Center.')}</p>
         </div>
         <label className="flex items-center gap-2"><input type="checkbox" checked={d.enabled} onChange={(e) => setD({ ...d, enabled: e.target.checked })} /> {tr('Enabled: can be started from an incident')}</label>
         {error && <ErrorNote>{error}</ErrorNote>}
@@ -269,7 +285,7 @@ export function Playbooks() {
                       <p className="text-xs text-ink-2">{tr('changed by {name}', { name: p.updated_by_username })}, {when(p.updated_at)}</p>
                     </td>
                     <td className={`${table.td} min-w-72 align-top`}><ol className="list-decimal pl-5">{p.steps.map((s, i) => <li key={i}>{stepText(s)}</li>)}</ol></td>
-                    <td className={`${table.td} align-top`}><Badge tone={p.enabled ? 'ok' : 'neutral'}>{p.enabled ? tr('enabled') : tr('disabled')}</Badge></td>
+                    <td className={`${table.td} align-top`}><Badge tone={p.enabled ? 'ok' : 'neutral'}>{p.enabled ? tr('enabled') : tr('disabled')}</Badge>{p.automatic && <> <Badge plain>{tr('automatic')}</Badge></>}</td>
                     <td className={`${table.td} ${table.mono} align-top`}>{p.runs}</td>
                     <td className={`${table.td} ${table.mono} align-top`}>{p.completed}</td>
                     <td className={`${table.td} text-right align-top whitespace-nowrap`}>
@@ -316,7 +332,7 @@ export function useRuns(path: string, version?: unknown) {
   return { runs, error, load }
 }
 
-function StepResult({ s }: { s: RunStep }) {
+function StepResult({ s, automatic }: { s: RunStep; automatic: boolean }) {
   const r = s.result
   return (
     <>
@@ -325,7 +341,7 @@ function StepResult({ s }: { s: RunStep }) {
       {r.found && <p>{tr('found: {what}', { what: trServer(r.found) })}</p>}
       {r.reason && <p className="whitespace-pre-wrap">{trServer(r.reason)}</p>}
       {r.target && <p className="font-mono">{r.target}</p>}
-      {s.status === 'waiting' && <p>{tr('Waiting for a second admin in the')} <Link to="/response" className="text-action-text hover:underline">{tr('Response Center')}</Link></p>}
+      {s.status === 'waiting' && <p>{automatic ? tr('Waiting for an admin in the') : tr('Waiting for a second admin in the')} <Link to="/response" className="text-action-text hover:underline">{tr('Response Center')}</Link></p>}
       {s.error && <p className="text-state-fail">{trServer(s.error)}</p>}
       {s.status === 'interrupted' && <p>{tr('It may have finished in part. Check before you retry.')}</p>}
     </>
@@ -361,7 +377,7 @@ export function RunList({ runs, onChanged, showIncident, canWrite = true }: { ru
             <h3 className="min-w-0 font-medium break-words">{r.playbook_name}</h3>
             <Badge tone={TONE[r.status]}>{trState(r.status)}</Badge>
             {showIncident && <Link to={`/incidents/${r.incident_id}`} className="text-action-text hover:underline">{incNo(r.incident_number)}</Link>}
-            <span className="text-xs text-ink-2">{tr('by {name}', { name: r.started_by_username })} · {when(r.started_at)}</span>
+            <span className="text-xs text-ink-2">{tr('by {name}', { name: r.started_by_username })}{r.chosen_by_username && ` (${tr('playbook chosen by {name}', { name: r.chosen_by_username })})`} · {when(r.started_at)}</span>
             <span className="ml-auto flex">
               {may && r.status === 'failed' && r.started_by === user?.id && <Button disabled={busy} onClick={() => act(r, 'retry')}>{tr('Retry from the failed step')}</Button>}
               {may && UNFINISHED.includes(r.status) && <Button variant="ghost" disabled={busy} onClick={() => act(r, 'cancel')}>{tr('Cancel run')}</Button>}
@@ -373,7 +389,7 @@ export function RunList({ runs, onChanged, showIncident, canWrite = true }: { ru
                 <span className="w-5 shrink-0 text-right font-mono text-xs leading-5 text-ink-2">{i + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">{stepText(s.step)} <Badge tone={TONE[s.status]}>{trState(s.status)}</Badge></span>
-                  <span className="block text-xs break-words text-ink-2"><StepResult s={s} /></span>
+                  <span className="block text-xs break-words text-ink-2"><StepResult s={s} automatic={!r.started_by} /></span>
                 </span>
               </li>
             ))}
@@ -408,7 +424,6 @@ export function IncidentPlaybooks({ id, canWrite, version, onChanged }: { id: st
   useEffect(() => {
     if (canWrite && needsTarget) api<{ items: string[]; reason: string | null }>(`/api/incidents/${id}/playbook-targets`).then(setTargets).catch((e) => setError(e.message))
   }, [canWrite, needsTarget, id, version])
-  const services = [...new Set(pb?.steps.map(serviceOf).filter((s) => s !== null))]
   const ip = targets?.items.includes(target) ? target : targets?.items[0]
   const running = runs?.some((r) => r.playbook_id === pb?.id && UNFINISHED.includes(r.status)) ?? false
 
@@ -445,15 +460,9 @@ export function IncidentPlaybooks({ id, canWrite, version, onChanged }: { id: st
             )}
             <Button variant="primary" type="submit" disabled={busy || running || (needsTarget && !ip)}>{tr('Start playbook')}</Button>
           </div>
-          <ol className="list-decimal pl-5 text-ink-2">{pb.steps.map((s, i) => <li key={i}>{stepText(s)}</li>)}</ol>
+          <StepList steps={pb.steps} />
           {needsTarget && targets?.reason && <p className="text-state-fail">{tr('Cannot start')}: {trServer(targets.reason)}</p>}
-          {services.map((s) => (
-            <p key={s} className="text-xs break-words text-ink-2">
-              {data.services[s].ready
-                ? tr('{service}: data from this incident goes to {to}', { service: tr(SERVICE_LABEL[s]), to: data.services[s].to.join(', ') })
-                : <span className="text-state-fail">{tr('{service} is not set up, so its step will fail.', { service: tr(SERVICE_LABEL[s]) })}</span>}
-            </p>
-          ))}
+          <Destinations steps={pb.steps} services={data.services} />
           {pb.steps.some((s) => s.type === 'block_ip') && <DryRun>{tr('Nothing outside ARES is blocked. The run waits until a second admin approves the request.')}</DryRun>}
         </form>
       )}

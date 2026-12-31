@@ -3,6 +3,7 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use ares_backend::app::AppState;
+use ares_backend::auto_incidents::{sort, start_planned};
 use ares_backend::playbook_runner::{advance, recover};
 use axum::Router;
 use axum::http::StatusCode;
@@ -32,6 +33,12 @@ async fn clean(st: &AppState) {
     for q in [
         "DELETE FROM llm_profiles",
         "UPDATE playbook_runs SET status = 'cancelled' WHERE status IN ('queued', 'running', 'waiting_approval')",
+        "UPDATE auto_incident_settings SET enabled = false, playbook_id = NULL, playbook_by = NULL",
+        "UPDATE event_triage SET outcome = 'off' WHERE outcome = 'pending'",
+        "UPDATE auto_playbook_plans SET outcome = 'skipped', decided_at = now() WHERE outcome = 'planned'",
+        // Earlier runs must not use up the limits.
+        "UPDATE auto_playbook_plans SET decided_at = decided_at - interval '2 days' WHERE decided_at > now() - interval '1 day'",
+        "UPDATE incidents SET created_at = created_at - interval '2 hours' WHERE created_by IS NULL AND created_at > now() - interval '1 hour'",
     ] {
         sqlx::query(q).execute(&st.db).await.unwrap();
     }
@@ -740,5 +747,357 @@ async fn a_dismissed_incident_stops_automated_blocks() {
     let look = l.playbook(json!([{ "type": "enrich" }])).await;
     let run = l.start(&other, &look, None).await;
     assert_eq!(l.drive(&run).await["status"], "completed");
+    clean(&l.st).await;
+}
+
+// ---------- started by ARES ----------
+
+const AUTO: &str = "/api/settings/auto-incidents";
+
+impl Lab {
+    async fn auto(&self, pb: Option<&str>, max: i64) {
+        let b = json!({ "enabled": true, "min_severity": "high", "window_minutes": 60, "max_per_hour": 200,
+            "playbook_id": pb, "max_runs_per_day": max, "lang": "id" });
+        self.ok("PUT", &self.admin, AUTO, b).await;
+    }
+
+    /// A Wazuh alert as the webhook stores it, sorted. Returns its incident.
+    async fn alert(&self, host: &str, ip: Option<&str>) -> String {
+        let ev = json!({ "source": "wazuh", "source_event_id": Uuid::new_v4(), "occurred_at": "2026-12-30T01:00:00Z",
+            "severity": "high", "category": "auth", "title": "ssh brute force", "host": host, "src_ip": ip,
+            "raw": { "rule": { "id": "5712" } } });
+        let ev = serde_json::from_value(ev).unwrap();
+        let (_, e) = ares_backend::events::store(&self.st.db, &ev, None)
+            .await
+            .unwrap();
+        while sort(&self.st).await.unwrap() > 0 {}
+        let id: Uuid =
+            sqlx::query_scalar("SELECT incident_id FROM event_triage WHERE event_id = $1")
+                .bind(e.id)
+                .fetch_one(&self.st.db)
+                .await
+                .unwrap();
+        id.to_string()
+    }
+
+    /// Lets the minute pass, starts what is planned and carries it out. Returns the incident's runs.
+    async fn due(&self, inc: &str) -> Vec<Value> {
+        sql(&self.st, "UPDATE auto_playbook_plans SET due_at = now() - interval '1 second' WHERE incident_id = $1::uuid", inc).await;
+        while start_planned(&self.st).await.unwrap() {}
+        while advance(&self.st).await.unwrap() {}
+        let (_, _, b) = send(
+            &self.app,
+            get_with(
+                &format!("/api/incidents/{inc}/playbook-runs"),
+                &self.analyst,
+            ),
+        )
+        .await;
+        b["items"].as_array().unwrap().clone()
+    }
+
+    async fn plan(&self, inc: &str) -> (String, String) {
+        let outcome: String = sqlx::query_scalar(
+            "SELECT outcome FROM auto_playbook_plans WHERE incident_id = $1::uuid",
+        )
+        .bind(inc)
+        .fetch_one(&self.st.db)
+        .await
+        .unwrap();
+        let note: Option<String> = sqlx::query_scalar("SELECT body FROM incident_timeline WHERE incident_id = $1::uuid AND kind = 'playbook' ORDER BY id DESC LIMIT 1")
+            .bind(inc).fetch_optional(&self.st.db).await.unwrap();
+        (outcome, note.unwrap_or_default())
+    }
+}
+
+fn host() -> String {
+    format!("h-{}", Uuid::new_v4())
+}
+
+#[tokio::test]
+async fn ares_runs_the_chosen_playbook_and_a_person_approves() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    l.says("Ringkasan.");
+    let (h, ip) = (host(), public_ip(66));
+    l.allow(&ip).await;
+    let pb = l.playbook(json!([{ "type": "enrich" }, { "type": "ai_summary" }, { "type": "shuffle" }, block("chosen")])).await;
+    l.auto(Some(&pb), 30).await;
+    let inc = l.alert(&h, Some(&ip)).await;
+    // Not before the minute has passed, and later alerts plan nothing more.
+    assert!(!start_planned(&l.st).await.unwrap());
+    assert_eq!(l.alert(&h, Some(&ip)).await, inc);
+    let runs = l.due(&inc).await;
+    assert_eq!(runs.len(), 1);
+    let r = &runs[0];
+    assert_eq!(
+        (states(r).as_str(), &r["status"]),
+        ("done done done waiting", &json!("waiting_approval")),
+        "{r}"
+    );
+    assert_eq!(
+        (&r["started_by"], &r["started_by_username"], &r["target"]),
+        (&Value::Null, &json!("ARES"), &json!(ip))
+    );
+    let admin: String = r["chosen_by_username"].as_str().unwrap().into();
+    let action = r["steps"][3]["action_id"].as_str().unwrap().to_string();
+    let uri = format!("/api/response/actions/{action}");
+    // An analyst never approves; the admin who chose the playbook may, and that is recorded.
+    assert_eq!(
+        l.call("POST", &l.analyst, &format!("{uri}/approve"), json!({}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let a = l
+        .ok("POST", &l.admin, &format!("{uri}/approve"), json!({}))
+        .await;
+    assert_eq!(
+        (
+            &a["requested_by"],
+            &a["requested_by_username"],
+            &a["status"]
+        ),
+        (&Value::Null, &json!("ARES"), &json!("verified"))
+    );
+    assert_eq!(a["playbook_chosen_by_username"], admin.as_str());
+    let d: Value = sqlx::query_scalar(
+        "SELECT details FROM audit_log WHERE action = 'response_executed' AND target_id = $1",
+    )
+    .bind(&action)
+    .fetch_one(&l.st.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        (&d["automatic"], &d["approver_chose_playbook"]),
+        (&json!(true), &json!(true))
+    );
+    while advance(&l.st).await.unwrap() {}
+    assert_eq!(
+        l.run(r["id"].as_str().unwrap()).await["status"],
+        "completed"
+    );
+    // Everything ARES did is on record under its name, without an address or an account.
+    let n: i64 = sqlx::query_scalar("SELECT count(DISTINCT action) FROM audit_log WHERE actor_username = 'ARES' AND actor_user_id IS NULL AND source_ip IS NULL
+         AND (details->>'playbook_run_id' = $1 OR target_id = $1)")
+        .bind(r["id"].as_str().unwrap()).fetch_one(&l.st.db).await.unwrap();
+    assert!(n >= 7, "{n}");
+    // Only once per incident, whatever comes later.
+    l.alert(&h, Some(&ip)).await;
+    assert_eq!(l.due(&inc).await.len(), 1);
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn nothing_to_block_ends_an_automatic_run_quietly() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let chosen = l.playbook(json!([severity("low"), block("chosen")])).await;
+    l.auto(Some(&chosen), 30).await;
+    let last = |runs: Vec<Value>| {
+        (
+            states(&runs[0]),
+            runs[0]["status"].clone(),
+            runs[0]["steps"][1]["result"]["reason"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        )
+    };
+    // No address; a loopback address; one outside the allowlist.
+    for ip in [None, Some("127.0.0.1".to_string()), Some(public_ip(3))] {
+        let inc = l.alert(&host(), ip.as_deref()).await;
+        let (s, status, why) = last(l.due(&inc).await);
+        assert_eq!(
+            (s.as_str(), &status),
+            ("done stopped", &json!("stopped")),
+            "{ip:?} {why}"
+        );
+        let said = match ip.as_deref() {
+            None => "no usable source IP",
+            Some("127.0.0.1") => "",
+            Some(_) => "this IP is not in the target allowlist",
+        };
+        assert!(!why.is_empty() && why.contains(said), "{ip:?} {why}");
+        assert_eq!(l.actions(&inc).await, 0);
+    }
+    // One that already waits for a decision elsewhere.
+    let ip = public_ip(4);
+    l.allow(&ip).await;
+    let first = l.alert(&host(), Some(&ip)).await;
+    assert_eq!(l.due(&first).await[0]["status"], "waiting_approval");
+    let second = l.alert(&host(), Some(&ip)).await;
+    assert_eq!(last(l.due(&second).await).1, "stopped");
+    // The AI is not even asked when nothing may be blocked; a broken AI is a failure.
+    let ai = l.playbook(json!([severity("low"), block("ai")])).await;
+    l.auto(Some(&ai), 30).await;
+    let asked = l.asked();
+    let inc = l.alert(&host(), Some(&public_ip(5))).await;
+    assert_eq!(
+        (last(l.due(&inc).await).1, l.asked()),
+        (json!("stopped"), asked)
+    );
+    let ip = public_ip(6);
+    l.allow(&ip).await;
+    let inc = l.alert(&host(), Some(&ip)).await;
+    let runs = l.due(&inc).await;
+    assert_eq!(runs[0]["status"], "failed");
+    // Nobody inherits it: a retry would file the request under ARES.
+    let retry = format!(
+        "/api/playbook-runs/{}/retry",
+        runs[0]["id"].as_str().unwrap()
+    );
+    for c in [&l.admin, &l.analyst] {
+        assert_eq!(
+            l.call("POST", c, &retry, json!({})).await.0,
+            StatusCode::CONFLICT
+        );
+    }
+    let good = json!({ "decision": "propose", "target": ip, "reason": "brute force", "confidence": "high", "events": [1] });
+    l.says(&good.to_string());
+    let inc = l.alert(&host(), Some(&ip)).await;
+    assert_eq!(l.due(&inc).await[0]["status"], "waiting_approval");
+    // A restart in the middle of a step: marked, not repeated.
+    l.auto(Some(&chosen), 30).await;
+    let inc = l.alert(&host(), None).await;
+    let run = l.due(&inc).await[0]["id"].as_str().unwrap().to_string();
+    sql(
+        &l.st,
+        "UPDATE playbook_runs SET status = 'running', ended_at = NULL WHERE id = $1::uuid",
+        &run,
+    )
+    .await;
+    sql(
+        &l.st,
+        "UPDATE playbook_run_steps SET status = 'running' WHERE run_id = $1::uuid AND position = 1",
+        &run,
+    )
+    .await;
+    recover(&l.st).await.unwrap();
+    let r = &l.due(&inc).await[0];
+    assert_eq!(
+        (&r["status"], &r["steps"][1]["status"]),
+        (&json!("failed"), &json!("interrupted")),
+        "{r}"
+    );
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn planned_runs_are_skipped_with_a_reason() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let ip = public_ip(1);
+    let pb = l.playbook(json!([severity("low")])).await;
+    let other = l.playbook(json!([severity("low")])).await;
+    let skipped = async |inc: &str, runs: usize, why: &str| {
+        assert_eq!(l.due(inc).await.len(), runs, "{why}");
+        let (outcome, note) = l.plan(inc).await;
+        assert_ne!(outcome, "started");
+        assert!(note.contains(why), "{note}");
+    };
+    l.auto(Some(&pb), 30).await;
+    for (change, why) in [
+        (
+            "UPDATE incidents SET status = 'resolved' WHERE id = $1::uuid",
+            "resolved or closed",
+        ),
+        (
+            "UPDATE incidents SET disposition = 'false_positive' WHERE id = $1::uuid",
+            "false positive",
+        ),
+    ] {
+        let inc = l.alert(&host(), Some(&ip)).await;
+        sql(&l.st, change, &inc).await;
+        skipped(&inc, 0, why).await;
+    }
+    // Someone was faster.
+    let inc = l.alert(&host(), Some(&ip)).await;
+    let run = l.start(&inc, &pb, None).await;
+    assert_eq!(l.drive(&run).await["status"], "completed");
+    assert_eq!(l.due(&inc).await.len(), 1);
+    assert_eq!(l.plan(&inc).await.0, "skipped");
+    // Another playbook chosen meanwhile, then none, then all switched off.
+    let inc = l.alert(&host(), Some(&ip)).await;
+    l.auto(Some(&other), 30).await;
+    skipped(&inc, 0, "switched off or changed").await;
+    let inc = l.alert(&host(), Some(&ip)).await;
+    let off = json!({ "enabled": false, "min_severity": "high", "window_minutes": 60, "max_per_hour": 200, "playbook_id": other });
+    l.ok("PUT", &l.admin, AUTO, off).await;
+    skipped(&inc, 0, "switched off or changed").await;
+    // The playbook itself was archived.
+    l.auto(Some(&other), 30).await;
+    let inc = l.alert(&host(), Some(&ip)).await;
+    l.ok(
+        "POST",
+        &l.admin,
+        &format!("/api/playbooks/{other}/archive"),
+        json!({}),
+    )
+    .await;
+    skipped(&inc, 0, "turned off").await;
+    // The daily limit.
+    clean(&l.st).await;
+    l.auto(Some(&pb), 1).await;
+    let (a, b) = (
+        l.alert(&host(), Some(&ip)).await,
+        l.alert(&host(), Some(&ip)).await,
+    );
+    assert_eq!(l.due(&a).await[0]["status"], "completed");
+    skipped(&b, 0, "daily limit").await;
+    let (_, _, s) = send(&l.app, get_with(AUTO, &l.analyst)).await;
+    assert_eq!(s["runs_limited_last_day"], 1);
+    clean(&l.st).await;
+}
+
+#[tokio::test]
+async fn choosing_the_playbook() {
+    let _t = TURN.lock().await;
+    let l = lab().await;
+    let pb = l.playbook(json!([severity("low")])).await;
+    let body = |pb: Value| json!({ "enabled": true, "min_severity": "high", "window_minutes": 60, "max_per_hour": 200, "playbook_id": pb });
+    assert_eq!(
+        l.call("PUT", &l.analyst, AUTO, body(json!(pb))).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        l.call("PUT", &l.admin, AUTO, body(json!(Uuid::new_v4())))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut bad = body(json!(pb));
+    bad["max_runs_per_day"] = json!(0);
+    assert_eq!(
+        l.call("PUT", &l.admin, AUTO, bad).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    // Without one, incidents are made and nothing is planned.
+    l.auto(None, 30).await;
+    let inc = l.alert(&host(), Some(&public_ip(1))).await;
+    assert_eq!(l.due(&inc).await.len(), 0);
+    l.auto(Some(&pb), 30).await;
+    let (_, _, list) = send(&l.app, get_with("/api/playbooks", &l.analyst)).await;
+    let marked: Vec<&Value> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["automatic"] == true)
+        .collect();
+    assert_eq!((marked.len(), &marked[0]["id"]), (1, &json!(pb)));
+    // A playbook that is off cannot be chosen.
+    let off = json!({ "name": format!("pb {}", Uuid::new_v4()), "steps": [severity("low")], "enabled": false });
+    let off = l.ok("POST", &l.admin, "/api/playbooks", off).await;
+    assert_eq!(
+        l.call("PUT", &l.admin, AUTO, body(off["id"].clone()))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    // The database itself refuses a request that names nobody and no run.
+    let e = sqlx::query("INSERT INTO response_actions (incident_id, playbook, action, target, mode, status, policy)
+         VALUES ($1::uuid, 'block-ip', 'block_ip', '198.51.100.9', 'dry_run', 'pending_approval', '{}')")
+        .bind(&inc).execute(&l.st.db).await.unwrap_err();
+    assert!(e.to_string().contains("requester_known"), "{e}");
     clean(&l.st).await;
 }

@@ -175,7 +175,7 @@ pub async fn store(
         audit::record(
             &mut *tx,
             AuditEntry {
-                actor_user_id: Some(caller.id),
+                actor_user_id: caller.user_id(),
                 actor_username: &caller.username,
                 action: "event_ingested",
                 target_type: Some("event"),

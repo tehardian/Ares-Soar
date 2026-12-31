@@ -65,7 +65,7 @@ async fn list(
     audit::record(
         &st.db,
         AuditEntry {
-            actor_user_id: Some(caller.id),
+            actor_user_id: caller.user_id(),
             actor_username: &caller.username,
             action: "audit_viewed",
             target_type: None,

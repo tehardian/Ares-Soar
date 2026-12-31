@@ -106,7 +106,7 @@ pub(crate) async fn timeline(
          VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(incident)
-    .bind(caller.id)
+    .bind(caller.user_id())
     .bind(&caller.username)
     .bind(kind)
     .bind(body)
@@ -128,7 +128,7 @@ pub(crate) async fn log(
     audit::record(
         db,
         AuditEntry {
-            actor_user_id: Some(caller.id),
+            actor_user_id: caller.user_id(),
             actor_username: &caller.username,
             action,
             target_type: Some("incident"),

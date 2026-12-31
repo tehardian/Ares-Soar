@@ -2,7 +2,7 @@
 //! closed page and a restart. The runner can request a block but never approve one: at a block step
 //! it waits until people have decided in the Response Center.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use axum::extract::{Path, State};
@@ -71,8 +71,9 @@ struct Run {
     target: Option<String>,
     lang: String,
     position: i32,
-    started_by: Uuid,
-    started_ip: String,
+    /// None: ARES started it.
+    started_by: Option<Uuid>,
+    started_ip: Option<String>,
 }
 
 const RUN: &str =
@@ -81,16 +82,19 @@ const RUN: &str =
 
 impl Run {
     fn ip(&self) -> Result<IpAddr, AppError> {
-        self.started_ip
-            .parse()
+        let Some(ip) = &self.started_ip else {
+            return Ok(IpAddr::V4(Ipv4Addr::UNSPECIFIED)); // the audit log leaves it empty
+        };
+        ip.parse()
             .map_err(|e| AppError::Internal(anyhow::anyhow!("stored address: {e}")))
     }
 
-    /// The person who started the run, with the rights they have now.
+    /// Whoever started the run, with the rights they have now.
     async fn starter(&self, st: &AppState) -> Result<(AuthUser, bool), AppError> {
-        let u = find_user_by_id(st, self.started_by)
-            .await?
-            .ok_or(AppError::NotFound)?;
+        let Some(id) = self.started_by else {
+            return Ok((AuthUser::ares(), true));
+        };
+        let u = find_user_by_id(st, id).await?.ok_or(AppError::NotFound)?;
         let allowed = u.is_active && [Role::Admin, Role::Analyst].contains(&u.role);
         let user = AuthUser {
             id: u.id,
@@ -392,7 +396,7 @@ async fn end_run(
     audit_row(db, caller, ip, a, "playbook_run", run.id, outcome, details).await
 }
 
-/// Does what the matching button does, as the person who started the run.
+/// Does what the matching button does, as whoever started the run.
 async fn execute(st: &AppState, run: &Run, caller: &AuthUser, step: Step) -> Result<End, AppError> {
     let (state, id, addr) = (State(st.clone()), Path(run.incident_id), run.ip()?);
     let (ip, who) = (ClientIp(addr), caller.clone());
@@ -429,14 +433,35 @@ async fn execute(st: &AppState, run: &Run, caller: &AuthUser, step: Step) -> Res
             if let Some((id, target)) = earlier {
                 return Ok(End::Wait(id, json!({ "target": target })));
             }
+            // In an automatic run nobody looked at the addresses first, so "nothing to block here"
+            // is a normal end and not a fault.
+            let automatic = run.started_by.is_none();
             let made = match target {
                 TargetFrom::Chosen => {
                     let t = run.target.as_deref().and_then(|t| t.parse().ok());
+                    if automatic {
+                        let Some(t) = t else {
+                            let why = "the alert that opened this incident has no usable source IP";
+                            return Ok(End::Stop(json!({ "reason": why })));
+                        };
+                        match response::eligible(st, run.incident_id, &[t]).await {
+                            Err(AppError::Conflict(why)) => {
+                                return Ok(End::Stop(json!({ "reason": why, "target": t })));
+                            }
+                            other => other?,
+                        };
+                    }
                     let t = t.ok_or(AppError::Conflict("this run has no target".into()))?;
                     response::create(st, caller, addr, run.incident_id, t, None).await?
                 }
                 TargetFrom::Ai => {
-                    let p = proposals::ask(st, caller, addr, run.incident_id, &run.lang).await?;
+                    let p = proposals::ask(st, caller, addr, run.incident_id, &run.lang).await;
+                    let p = match p {
+                        Err(AppError::Conflict(why)) if automatic => {
+                            return Ok(End::Stop(json!({ "reason": why })));
+                        }
+                        p => p?,
+                    };
                     match p {
                         Proposed::Request(made) => made,
                         Proposed::Nothing(why) => {

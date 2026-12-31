@@ -17,7 +17,8 @@ type Check = { name: string; passed: boolean; detail: string }
 export type ResponseAction = {
   id: string; incident_id: string; incident_number: number; playbook: string; action: string; target: string
   mode: string; status: string; policy: { request?: Check[]; approval?: Check[] }
-  requested_by: string; requested_by_username: string; requested_at: string
+  /** null: ARES asked, during an automatic playbook run. */
+  requested_by: string | null; requested_by_username: string; playbook_chosen_by_username: string | null; requested_at: string
   decided_by_username: string | null; decided_at: string | null; decision_note: string
   executed_at: string | null; result: { would_run?: string }; verification: { passed?: boolean; check?: string }
   rolled_back_by_username: string | null; rolled_back_at: string | null
@@ -88,7 +89,7 @@ export function ActionsTable({ items, onChanged, showIncident }: { items: Respon
               <Fragment key={a.id}>
               {a.ai_proposal && <tr><td className={table.td} colSpan={showIncident ? 5 : 4}><Proposal p={a.ai_proposal} /></td></tr>}
               <tr className={table.tr}>
-                <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">{tr('by {name}', { name: a.requested_by_username })}{a.playbook_run_id && ` · ${tr('from a playbook')}`}</span></td>
+                <td className={`${table.td} whitespace-nowrap text-ink-2 tabular-nums`}>{when(a.requested_at)}<span className="block text-xs">{tr('by {name}', { name: a.requested_by_username })}{a.playbook_run_id && ` · ${tr('from a playbook')}`}</span>{a.playbook_chosen_by_username && <span className="block text-xs">{tr('playbook chosen by {name}', { name: a.playbook_chosen_by_username })}</span>}</td>
                 {showIncident && <td className={table.td}><Link to={`/incidents/${a.incident_id}`} className="text-action-text hover:underline">{incNo(a.incident_number)}</Link></td>}
                 <td className={`${table.td} max-w-64`}>
                   <span className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs">{tr('block')} {a.target}</span><DryRun /></span>

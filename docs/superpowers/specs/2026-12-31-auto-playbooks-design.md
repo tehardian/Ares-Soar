@@ -1,6 +1,6 @@
 # Automatic Playbooks: Design
 
-Date: 2026-12-31. Status: waiting for the owner's approval. No code is written yet.
+Date: 2026-12-31. Status: approved 2026-12-31 with option A.
 
 ## Intent
 When ARES opens an incident by itself, it also starts one playbook that an admin chose. The analyst then opens an incident that already has its lookups and AI summary, and at most one block request waiting for a decision.
@@ -50,7 +50,7 @@ With A:
 - **Restart:** a planned run still starts. A step that was cut off is marked `interrupted` and never repeated by itself.
 - **Retry:** nobody retries an automatic run. A person starts the playbook by hand and becomes the requester.
 - **Cancel:** admins and analysts, as today.
-- **Switching off:** cancels planned runs. Runs already in progress continue and can be cancelled.
+- **Switching off:** planned runs are skipped when they fall due, with the reason on the timeline. Runs already in progress continue and can be cancelled.
 - **Log text is untrusted:** an attacker can write into logs that the AI reads. The AI can still only propose an allowlisted IP from the incident, and a person decides.
 
 ## Changes

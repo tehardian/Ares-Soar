@@ -343,7 +343,7 @@ async fn update(
     audit::record(
         &mut *tx,
         AuditEntry {
-            actor_user_id: Some(caller.id),
+            actor_user_id: caller.user_id(),
             actor_username: &caller.username,
             action: "integration_settings_updated",
             target_type: Some("integration"),
@@ -379,7 +379,7 @@ async fn test(
     audit::record(
         &st.db,
         AuditEntry {
-            actor_user_id: Some(caller.id),
+            actor_user_id: caller.user_id(),
             actor_username: &caller.username,
             action: "integration_tested",
             target_type: Some("integration"),

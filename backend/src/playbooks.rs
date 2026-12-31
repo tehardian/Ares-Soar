@@ -89,7 +89,7 @@ pub(crate) fn check_steps(steps: &[Step]) -> Result<(), AppError> {
     Ok(())
 }
 
-fn needs_target(steps: &[Step]) -> bool {
+pub(crate) fn needs_target(steps: &[Step]) -> bool {
     steps.contains(&Step::BlockIp {
         target: TargetFrom::Chosen,
     })
@@ -107,7 +107,7 @@ pub(crate) async fn audit_row(
     details: Value,
 ) -> Result<(), AppError> {
     let entry = AuditEntry {
-        actor_user_id: Some(caller.id),
+        actor_user_id: caller.user_id(),
         actor_username: &caller.username,
         action,
         target_type: Some(kind),
@@ -152,7 +152,9 @@ async fn list(State(st): State<AppState>, _: AuthUser) -> Result<Json<Value>, Ap
                     u.username::text AS updated_by_username,
                     (SELECT count(*) FROM playbook_runs r WHERE r.playbook_id = p.id) AS runs,
                     (SELECT count(*) FROM playbook_runs r
-                     WHERE r.playbook_id = p.id AND r.status = 'completed') AS completed
+                     WHERE r.playbook_id = p.id AND r.status = 'completed') AS completed,
+                    exists(SELECT 1 FROM auto_incident_settings a
+                           WHERE a.enabled AND a.playbook_id = p.id) AS automatic
              FROM playbooks p JOIN users u ON u.id = p.updated_by
              WHERE NOT p.archived ORDER BY lower(p.name)) x",
     )
@@ -319,8 +321,11 @@ struct RunOut {
     incident_number: i64,
     target: Option<String>,
     status: String,
-    started_by: Uuid,
+    /// None: ARES started it.
+    started_by: Option<Uuid>,
     started_by_username: String,
+    /// The admin who chose this playbook for automatic runs.
+    chosen_by_username: Option<String>,
     started_at: DateTime<Utc>,
     ended_at: Option<DateTime<Utc>>,
     steps: Value,
@@ -334,13 +339,15 @@ async fn runs(
 ) -> Result<Vec<RunOut>, AppError> {
     sqlx::query_as::<_, RunOut>(
         "SELECT r.id, r.playbook_id, r.playbook_name, r.incident_id, i.number AS incident_number,
-                host(r.target) AS target, r.status, r.started_by, u.username::text AS started_by_username,
+                host(r.target) AS target, r.status, r.started_by, COALESCE(u.username::text, 'ARES') AS started_by_username,
+                c.username::text AS chosen_by_username,
                 r.started_at, r.ended_at,
                 (SELECT jsonb_agg(jsonb_build_object('step', s.step, 'status', s.status, 'attempts', s.attempts,
                             'result', s.result, 'error', s.error, 'action_id', s.action_id,
                             'finished_at', s.finished_at) ORDER BY s.position)
                  FROM playbook_run_steps s WHERE s.run_id = r.id) AS steps
-         FROM playbook_runs r JOIN incidents i ON i.id = r.incident_id JOIN users u ON u.id = r.started_by
+         FROM playbook_runs r JOIN incidents i ON i.id = r.incident_id
+         LEFT JOIN users u ON u.id = r.started_by LEFT JOIN users c ON c.id = r.chosen_by
          WHERE ($1::uuid IS NULL OR r.incident_id = $1) AND ($2::uuid IS NULL OR r.id = $2)
          ORDER BY r.started_at DESC LIMIT $3",
     )
@@ -469,17 +476,63 @@ async fn start(
     if status == "closed" {
         return Err(AppError::Conflict("incident is closed".into()));
     }
+    let new = NewRun {
+        playbook: r.playbook_id,
+        name: &name,
+        steps: &steps,
+        incident,
+        target,
+        lang,
+    };
+    let id = insert_run(&mut tx, &new, By::Person(&caller, ip)).await?;
+    tx.commit().await.map_err(db_err)?;
+    Ok((StatusCode::CREATED, Json(one_run(&st, id).await?)))
+}
+
+pub(crate) struct NewRun<'a> {
+    pub playbook: Uuid,
+    pub name: &'a str,
+    pub steps: &'a [Step],
+    pub incident: Uuid,
+    pub target: Option<String>,
+    pub lang: &'a str,
+}
+
+pub(crate) enum By<'a> {
+    Person(&'a AuthUser, IpAddr),
+    /// ARES, with the playbook this admin chose.
+    Ares(Uuid),
+}
+
+/// Queues a run with its own copy of the steps, and records it. The caller has done the checks.
+pub(crate) async fn insert_run(
+    tx: &mut PgConnection,
+    new: &NewRun<'_>,
+    by: By<'_>,
+) -> Result<Uuid, AppError> {
+    let (caller, ip, chosen_by) = match by {
+        By::Person(c, ip) => (c.clone(), Some(ip), None),
+        By::Ares(admin) => (AuthUser::ares(), None, Some(admin)),
+    };
+    let NewRun {
+        name,
+        steps,
+        incident,
+        target,
+        ..
+    } = new;
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO playbook_runs (playbook_id, playbook_name, incident_id, target, lang, started_by, started_ip)
-         VALUES ($1, $2, $3, $4::inet, $5, $6, $7::inet) RETURNING id",
+        "INSERT INTO playbook_runs (playbook_id, playbook_name, incident_id, target, lang, started_by, started_ip, chosen_by)
+         VALUES ($1, $2, $3, $4::inet, $5, $6, $7::inet, $8) RETURNING id",
     )
-    .bind(r.playbook_id)
-    .bind(&name)
+    .bind(new.playbook)
+    .bind(name)
     .bind(incident)
-    .bind(&target)
-    .bind(lang)
-    .bind(caller.id)
-    .bind(ip.to_string())
+    .bind(target)
+    .bind(new.lang)
+    .bind(caller.user_id())
+    .bind(ip.map(|ip| ip.to_string()))
+    .bind(chosen_by)
     .fetch_one(&mut *tx)
     .await
     .map_err(already_running)?;
@@ -492,15 +545,27 @@ async fn start(
             .await
             .map_err(db_err)?;
     }
-    let details = json!({ "playbook": name, "playbook_id": r.playbook_id, "incident_id": incident,
-        "target": target, "steps": *steps });
+    let mut details = json!({ "playbook": name, "playbook_id": new.playbook, "incident_id": incident,
+        "target": target, "steps": steps });
+    if chosen_by.is_some() {
+        details["automatic"] = json!(true);
+        details["chosen_by"] = json!(chosen_by);
+    }
     let data = json!({ "run_id": id });
     let body = format!("playbook \"{name}\" started");
-    timeline(&mut tx, incident, &caller, "playbook", &body, data).await?;
-    let (a, ok) = ("playbook_run_started", Outcome::Success);
-    audit_row(&mut tx, &caller, ip, a, "playbook_run", id, ok, details).await?;
-    tx.commit().await.map_err(db_err)?;
-    Ok((StatusCode::CREATED, Json(one_run(&st, id).await?)))
+    timeline(&mut *tx, *incident, &caller, "playbook", &body, data).await?;
+    let entry = AuditEntry {
+        actor_user_id: caller.user_id(),
+        actor_username: &caller.username,
+        action: "playbook_run_started",
+        target_type: Some("playbook_run"),
+        target_id: Some(id.to_string()),
+        outcome: Outcome::Success,
+        source_ip: ip,
+        details,
+    };
+    audit::record(&mut *tx, entry).await?;
+    Ok(id)
 }
 
 /// (status, incident, position) of a run, locked for the transaction.
@@ -526,7 +591,7 @@ async fn retry(
     caller.require(WRITERS)?;
     let mut tx = st.db.begin().await.map_err(db_err)?;
     let (status, incident, position) = lock_run(&mut tx, id).await?;
-    let (starter, name, usable): (Uuid, String, bool) = sqlx::query_as(
+    let (starter, name, usable): (Option<Uuid>, String, bool) = sqlx::query_as(
         "SELECT r.started_by, r.playbook_name, p.enabled AND NOT p.archived
          FROM playbook_runs r JOIN playbooks p ON p.id = r.playbook_id WHERE r.id = $1",
     )
@@ -535,7 +600,10 @@ async fn retry(
     .await
     .map_err(db_err)?;
     let no = |m: &str| Err(AppError::Conflict(m.into()));
-    if starter != caller.id {
+    if starter.is_none() {
+        return no("an automatic run cannot be retried; start the playbook yourself instead");
+    }
+    if starter != Some(caller.id) {
         return no("only the person who started this run can retry it; start a new run instead");
     }
     if !usable {

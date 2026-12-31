@@ -44,6 +44,9 @@ pub fn playbook_run() -> Option<Uuid> {
 
 /// Takes a pool or a transaction: write the audit row in the same transaction as the change it records.
 pub async fn record<'c>(db: impl PgExecutor<'c>, e: AuditEntry<'_>) -> Result<(), AppError> {
+    // What ARES does by itself comes from no address (see `playbook_runner::Run::ip`).
+    let own = e.actor_user_id.is_none();
+    let source_ip = e.source_ip.filter(|ip| !(own && ip.is_unspecified()));
     let mut details = e.details;
     if let (Some(run), Some(d)) = (playbook_run(), details.as_object_mut()) {
         d.insert("playbook_run_id".into(), run.to_string().into());
@@ -59,7 +62,7 @@ pub async fn record<'c>(db: impl PgExecutor<'c>, e: AuditEntry<'_>) -> Result<()
     .bind(e.target_type)
     .bind(e.target_id)
     .bind(e.outcome.as_str())
-    .bind(e.source_ip.map(|ip| ip.to_string()))
+    .bind(source_ip.map(|ip| ip.to_string()))
     .bind(details)
     .execute(db)
     .await

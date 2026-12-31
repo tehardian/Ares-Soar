@@ -55,6 +55,8 @@ Integrations → **Automatic incidents**. The card shows how many incidents the 
 
 Switching it off stops new incidents at once; existing ones stay.
 
+**Automatic playbook.** On the same card an admin can choose one playbook. ARES starts it one minute after it opens an incident, at most once per incident and up to the daily limit. The card lists which outside services then receive incident data without a click. A run that does not start leaves its reason on the incident's timeline. A block step only asks: ARES is the requester and any admin may approve, including the one who chose the playbook. Use a second admin account if two people must be involved.
+
 ## Field mapping
 See `docs/superpowers/specs/2026-12-07-phase3-wazuh-design.md`. The full alert is kept in the event's `raw` field.
 

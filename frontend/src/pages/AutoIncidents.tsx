@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api'
-import { tr, trServer } from '../i18n'
+import { Link } from 'react-router-dom'
+import { lang, tr, trServer } from '../i18n'
 import { useAuth } from '../auth'
-import { Badge, Button, Card, ErrorNote, Loading, field, label } from '../ui'
+import { Badge, Button, Card, DryRun, ErrorNote, Loading, field, label } from '../ui'
+import { Destinations, StepList, usePlaybooks } from './Playbooks'
 import { SEVERITIES, qs, when, type Severity } from '../soc'
 
-type Settings = { enabled: boolean; min_severity: Severity; window_minutes: number; max_per_hour: number }
-export type AutoIncidentState = { settings: Settings; updated_by_username: string | null; updated_at: string | null; limited_last_hour: number }
+type Settings = { enabled: boolean; min_severity: Severity; window_minutes: number; max_per_hour: number; playbook_id: string | null; max_runs_per_day: number; lang: string }
+export type AutoIncidentState = { settings: Settings; updated_by_username: string | null; updated_at: string | null; limited_last_hour: number; runs_limited_last_day: number }
 type Preview = { alerts: number; incidents: number; limited: number }
 
 const URL = '/api/settings/auto-incidents'
@@ -20,6 +22,7 @@ export function AutoIncidents() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const { data: playbooks } = usePlaybooks()
 
   const take = useCallback((d: AutoIncidentState) => { setSaved(d); setS(d.settings) }, [])
   useEffect(() => { api<AutoIncidentState>(URL).then(take).catch((e) => setError(e.message)) }, [take])
@@ -38,7 +41,7 @@ export function AutoIncidents() {
     setBusy(true)
     setError('')
     try {
-      take(await api<AutoIncidentState>(URL, { method: 'PUT', body: JSON.stringify(next) }))
+      take(await api<AutoIncidentState>(URL, { method: 'PUT', body: JSON.stringify({ ...next, lang }) }))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -46,9 +49,10 @@ export function AutoIncidents() {
     }
   }
 
+  const chosen = playbooks?.items.find((p) => p.id === s?.playbook_id)
   const on = saved?.settings.enabled ?? false
   const changed = !!s && !!saved && (Object.keys(s) as (keyof Settings)[]).some((k) => s[k] !== saved.settings[k])
-  const num = (k: 'window_minutes' | 'max_per_hour', min: number, max: number, name: string) => s && (
+  const num = (k: 'window_minutes' | 'max_per_hour' | 'max_runs_per_day', min: number, max: number, name: string) => s && (
     <label>
       <span className={label}>{name}</span>
       <input
@@ -61,7 +65,7 @@ export function AutoIncidents() {
   return (
     <Card title={tr('Automatic incidents')} action={saved && <Badge tone={on ? 'action' : 'neutral'}>{on ? tr('On') : tr('Off')}</Badge>}>
       <p className="mb-3 text-xs text-ink-2">
-        {tr('ARES turns serious Wazuh alerts into incidents and adds repeated alerts to the same one. It never blocks anything, starts a playbook or calls the AI.')}
+        {tr('ARES turns serious Wazuh alerts into incidents and adds repeated alerts to the same one.')}
       </p>
       {!s && !error && <Loading />}
       {s && saved && (
@@ -86,6 +90,31 @@ export function AutoIncidents() {
             {tr('Only alerts that arrive after switching on are used.')}
             {saved.updated_by_username && saved.updated_at && ` ${tr('Changed by {name}, {at}', { name: saved.updated_by_username, at: when(saved.updated_at) })}`}
           </p>
+          <div className="mt-4 space-y-3 border-t border-line-1 pt-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="sm:col-span-2">
+                <span className={label}>{tr('Playbook ARES starts on each new automatic incident')}</span>
+                <select className={field} disabled={!admin || busy || !playbooks} value={s.playbook_id ?? ''} onChange={(e) => setS({ ...s, playbook_id: e.target.value || null })}>
+                  <option value="">{tr('None: people start playbooks')}</option>
+                  {playbooks?.items.filter((p) => p.enabled || p.id === s.playbook_id).map((p) => <option key={p.id} value={p.id}>{p.name}{p.enabled ? '' : ` (${tr('disabled')})`}</option>)}
+                  {s.playbook_id && playbooks && !chosen && <option value={s.playbook_id}>{tr('Archived playbook')}</option>}
+                </select>
+              </label>
+              {s.playbook_id && num('max_runs_per_day', 1, 200, tr('Most automatic runs per day'))}
+            </div>
+            {chosen && playbooks && (
+              <>
+                <StepList steps={chosen.steps} />
+                <p className="text-xs text-sev-medium">{tr('It starts one minute after the incident opens, without anyone clicking:')}</p>
+                <Destinations steps={chosen.steps} services={playbooks.services} />
+                {chosen.steps.some((x) => x.type === 'block_ip' && x.target === 'chosen') && <p className="text-xs text-ink-2">{tr('The IP to block is the source address of the alert that opened the incident.')}</p>}
+                {chosen.steps.some((x) => x.type === 'block_ip') && (
+                  <DryRun>{tr('A block is only requested, never carried out without an admin. ARES is the requester, so any admin may approve it, including the one who chose this playbook.')} <Link to="/response" className="text-action-text hover:underline">{tr('Response Center')}</Link></DryRun>
+                )}
+              </>
+            )}
+            {saved.runs_limited_last_day > 0 && <p role="status" className="text-xs text-sev-medium">{tr('Daily limit reached: {n} incidents of the last 24 hours got no automatic playbook.', { n: saved.runs_limited_last_day })}</p>}
+          </div>
           {admin && (
             <div className="mt-3 flex flex-wrap gap-2">
               {on && <Button variant="primary" type="submit" disabled={busy || !changed}>{tr('Save')}</Button>}

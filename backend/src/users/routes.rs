@@ -67,7 +67,7 @@ async fn log<'c>(
     audit::record(
         db,
         AuditEntry {
-            actor_user_id: Some(caller.id),
+            actor_user_id: caller.user_id(),
             actor_username: &caller.username,
             action,
             target_type: Some("user"),

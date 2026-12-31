@@ -139,7 +139,7 @@ pub(crate) async fn summarize(
         "assistance_only": true,
     });
     let entry = |action, outcome, details| AuditEntry {
-        actor_user_id: Some(caller.id),
+        actor_user_id: caller.user_id(),
         actor_username: &caller.username,
         action,
         target_type: Some("incident"),

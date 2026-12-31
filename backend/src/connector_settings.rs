@@ -448,7 +448,7 @@ fn entry<'a>(
     details: Value,
 ) -> AuditEntry<'a> {
     AuditEntry {
-        actor_user_id: Some(caller.id),
+        actor_user_id: caller.user_id(),
         actor_username: &caller.username,
         action,
         target_type: Some("integration"),

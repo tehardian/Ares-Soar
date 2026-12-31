@@ -376,7 +376,7 @@ async fn lookup(
     audit::record(
         &st.db,
         AuditEntry {
-            actor_user_id: Some(caller.id),
+            actor_user_id: caller.user_id(),
             actor_username: &caller.username,
             action: "intel_lookup",
             target_type: Some("ip"),
