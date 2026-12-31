@@ -6,6 +6,7 @@ dist/
 !.env.example
 .superpowers/
 .vscode/
+CLAUDE.md
 CLAUDE.local.md
 .claude/
 .mcp.json
