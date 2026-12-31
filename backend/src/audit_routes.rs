@@ -98,7 +98,7 @@ async fn integrations(
     );
     // So do Wazuh, TheHive, Cortex and Shuffle.
     let connectors = crate::connector_settings::statuses(&st).await?;
-    let list: Vec<Value> = st
+    let mut list: Vec<Value> = st
         .config
         .integrations
         .iter()
@@ -116,5 +116,8 @@ async fn integrations(
             json!({ "name": i.name, "status": status, "last_event_at": at })
         })
         .collect();
+    for (name, status) in crate::notifications::statuses(&st).await? {
+        list.push(json!({ "name": name, "status": status, "last_event_at": null }));
+    }
     Ok(Json(Value::Array(list)))
 }

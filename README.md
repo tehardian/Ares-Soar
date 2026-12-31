@@ -179,6 +179,7 @@ All of them are optional. One you have not set up shows as *not configured* and 
 | TheHive | Export an incident as a case | [TheHive guide](docs/integrations/thehive.md) |
 | Cortex | Run an analyzer on an incident's IP | [Cortex guide](docs/integrations/cortex.md) |
 | Shuffle | Send an incident to a workflow, by hand or from a playbook | [Shuffle guide](docs/integrations/shuffle.md) |
+| Telegram | Short messages about waiting approvals, incidents and failures | [Notifications guide](docs/integrations/notifications.md) |
 | VirusTotal, AlienVault OTX, AbuseIPDB | IP lookups | Create an account with the provider, copy its API key, and add it under *Integrations* |
 | AI model | Summaries, block proposals and playbook drafts | Add a profile under *AI Security Analyst* |
 
@@ -330,7 +331,7 @@ Issues and pull requests are welcome. For a larger change, open an issue first s
 - **Wazuh is the only alert source.**
 - **TheHive, Cortex and Shuffle** have been tested only against simulated servers. The guides follow each product's official documentation; please report anything that does not match.
 - **Development setup only.** The containers run development servers without TLS and listen on localhost. Do not expose them to the internet.
-- **No notifications yet.** Waiting approvals are visible only in the UI.
+- **Notifications go to Telegram only.** Slack and Jira are planned.
 
 ## License
 

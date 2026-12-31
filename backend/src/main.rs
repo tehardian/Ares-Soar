@@ -67,6 +67,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
     tracing::info!(%addr, "ares-backend listening");
     ares_backend::playbook_runner::spawn(state.clone());
     ares_backend::auto_incidents::spawn(state.clone());
+    ares_backend::notifications::spawn(state.clone());
     axum::serve(
         listener,
         router(state).into_make_service_with_connect_info::<SocketAddr>(),

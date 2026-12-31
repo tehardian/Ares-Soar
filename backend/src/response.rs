@@ -622,6 +622,7 @@ pub(crate) async fn create(
         }
         _ => db_err(e),
     })?;
+    crate::notifications::queue(&mut tx, "approval_waiting", id, incident).await?;
     let mut data = json!({ "action_id": id, "action": "block_ip", "target": target.to_string(), "mode": "dry_run" });
     let mut body = format!("requested block_ip on {target} (dry run), awaiting approval");
     if let Some(p) = ai {
@@ -808,6 +809,7 @@ async fn approve(
     let outcome = if passed {
         Outcome::Success
     } else {
+        crate::notifications::queue(&mut tx, "verification_failed", id, incident).await?;
         Outcome::Failure
     };
     audit_row(
@@ -924,6 +926,9 @@ async fn rollback(
     .map_err(db_err)?;
     let data =
         json!({ "action_id": id, "target": ip, "status": new_status, "note": d.note.trim() });
+    if still {
+        crate::notifications::queue(&mut tx, "verification_failed", id, incident).await?;
+    }
     let body = format!("rollback of block_ip on {ip}: {new_status}");
     timeline(&mut tx, incident, &caller, "response", &body, data.clone()).await?;
     audit_row(

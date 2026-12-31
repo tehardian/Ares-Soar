@@ -1,7 +1,7 @@
 //! Makes incidents from serious Wazuh alerts. An alert is stored and queued in one transaction; the
 //! sorter then adds it to a matching incident or opens a new one, and plans a run of the playbook an
-//! admin chose for that, if any. The playbook runner does the rest; nothing here requests a response
-//! or sends anything outside ARES.
+//! admin chose for that, if any. The playbook runner does the rest; nothing here requests a response,
+//! and all that leaves ARES is a queued notification, if an admin set up a channel.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::IpAddr;
@@ -434,6 +434,7 @@ async fn open(
         "min_severity": s.min_severity, "earlier": earlier });
     note(&mut *db, id, "created", d.clone()).await?;
     log(&mut *db, "incident_created", Some(id), d).await?;
+    crate::notifications::queue(&mut *db, "incident_opened", id, id).await?;
     sqlx::query(
         "INSERT INTO auto_playbook_plans (incident_id, event_id, playbook_id, chosen_by, lang)
          SELECT $1, $2, playbook_id, playbook_by, lang FROM auto_incident_settings WHERE playbook_id IS NOT NULL",

@@ -19,6 +19,8 @@ pub mod inventory;
 pub mod llm;
 pub mod llm_profiles;
 pub mod metrics;
+pub mod notifications;
+pub mod notify_senders;
 pub mod playbook_draft;
 pub mod playbook_runner;
 pub mod playbooks;

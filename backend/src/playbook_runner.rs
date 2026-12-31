@@ -386,6 +386,7 @@ async fn end_run(
     let data = json!({ "run_id": run.id, "status": status });
     timeline(db, run.incident_id, caller, "playbook", &body, data).await?;
     let outcome = if status == "failed" {
+        crate::notifications::queue(db, "playbook_failed", run.id, run.incident_id).await?;
         Outcome::Failure
     } else {
         Outcome::Success

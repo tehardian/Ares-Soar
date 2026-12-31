@@ -1,6 +1,6 @@
 # Outgoing Notifications: Design
 
-Date: 2026-12-31. Status: waiting for approval.
+Date: 2026-12-31. Status: approved 2026-12-31. Managed like the AI model profiles: any number of named channels, several can be on at once.
 
 ## Intent
 A block request can wait for hours because it is visible only inside ARES. ARES should tell people about it where they already look: Telegram, Slack or Jira. An admin chooses the channels and what each one receives, in the UI and not in `.env`.
@@ -31,7 +31,7 @@ A block request can wait for hours because it is visible only inside ARES. ARES 
 - **Test** sends one clearly marked test message. For Jira it checks the login, the project and the issue type without creating an issue.
 
 ## What is sent where
-A table on the page, one checkbox per event and channel. Defaults apply when a channel is first saved:
+Checkboxes on each channel. Defaults when adding one:
 
 | Event | Telegram | Slack | Jira |
 |---|:-:|:-:|:-:|

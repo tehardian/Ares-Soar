@@ -22,6 +22,7 @@ pub struct AppState {
     pub redis: redis::aio::ConnectionManager,
     /// Outbound HTTP for integrations; 10 s cap per call.
     pub http: reqwest::Client,
+    pub notify: crate::notify_senders::Notify,
 }
 
 impl AppState {
@@ -46,6 +47,7 @@ impl AppState {
             db,
             redis,
             http,
+            notify: crate::notify_senders::Notify::new()?,
         })
     }
 }
@@ -66,6 +68,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::settings::router())
         .merge(crate::llm_profiles::router())
         .merge(crate::connector_settings::router())
+        .merge(crate::notifications::router())
         .merge(crate::metrics::router())
         .merge(crate::inventory::router())
         .merge(crate::connectors::router())
